@@ -90,7 +90,71 @@ fn best_match(entries: &[Entry], name: &str) -> Option<Matched> {
         .map(|e| Matched { key: e.key.clone(), score: e.score })
 }
 
+/// Every table entry mentioned in `text`, left to right, taking the longest
+/// match at each position (so "GTX 1060 3GB / RX 580" yields both parts).
+fn scan(entries: &[Entry], text: &str) -> Vec<Matched> {
+    let hay = tokenize(text);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < hay.len() {
+        let best = entries
+            .iter()
+            .filter(|e| hay[i..].starts_with(&e.tokens))
+            .max_by_key(|e| e.tokens.len());
+        match best {
+            Some(e) => {
+                out.push(Matched { key: e.key.clone(), score: e.score });
+                i += e.tokens.len();
+            }
+            None => i += 1,
+        }
+    }
+    out
+}
+
+/// Rough score for Intel Core / AMD Ryzen desktop models missing from the
+/// table, from the generation and tier encoded in the model number.
+pub fn estimate_cpu(name: &str) -> Option<u32> {
+    let toks = tokenize(name);
+    for w in toks.windows(3) {
+        // Intel: "i5" "8400" ["k"] → tokens "i", "5", "8400"
+        if w[0] == "i" && ["3", "5", "7", "9"].contains(&w[1].as_str()) && w[2].len() >= 4 && w[2].chars().all(|c| c.is_ascii_digit()) {
+            let generation: u32 = if w[2].len() == 5 { w[2][..2].parse().ok()? } else { w[2][..1].parse().ok()? };
+            let base = match generation {
+                2 => 55.0, 3 => 58.0, 4 => 65.0, 5 => 68.0, 6 => 75.0, 7 => 78.0, 8 => 88.0, 9 => 92.0,
+                10 => 98.0, 11 => 112.0, 12 => 126.0, 13 => 136.0, 14 => 140.0, _ => return None,
+            };
+            let tier = match w[1].as_str() { "3" => 0.8, "5" => 1.0, "7" => 1.12, _ => 1.2 };
+            return Some((base * tier) as u32);
+        }
+        // AMD: "ryzen" "5" "3600"
+        if w[0] == "ryzen" && ["3", "5", "7", "9"].contains(&w[1].as_str()) && w[2].len() == 4 {
+            let generation: u32 = w[2][..1].parse().ok()?;
+            let base = match generation { 1 => 68.0, 2 => 80.0, 3 => 98.0, 4 => 105.0, 5 => 120.0, 7 => 158.0, 8 => 160.0, 9 => 172.0, _ => return None };
+            let tier = match w[1].as_str() { "3" => 0.85, "5" => 1.0, "7" => 1.08, _ => 1.12 };
+            return Some((base * tier) as u32);
+        }
+    }
+    None
+}
+
 impl HardwareDb {
+    /// All CPUs named in a free-text requirement line.
+    pub fn scan_cpus(&self, text: &str) -> Vec<Matched> {
+        scan(&self.cpus, text)
+    }
+    /// All GPUs named in a free-text requirement line.
+    pub fn scan_gpus(&self, text: &str) -> Vec<Matched> {
+        scan(&self.gpus, text)
+    }
+    /// Score for a requirement entry: exact key, fuzzy match, then estimate.
+    pub fn cpu_score(&self, name: &str) -> Option<u32> {
+        self.cpu_key(name).or_else(|| self.cpu(name).map(|m| m.score)).or_else(|| estimate_cpu(name))
+    }
+    pub fn gpu_score(&self, name: &str) -> Option<u32> {
+        self.gpu_key(name).or_else(|| self.gpu(name).map(|m| m.score))
+    }
+
     pub fn cpu(&self, name: &str) -> Option<Matched> {
         best_match(&self.cpus, name)
     }
@@ -124,5 +188,24 @@ mod tests {
         assert_eq!(d.gpu("Radeon RX 6600XT").unwrap().key, "rx 6600 xt");
         assert_eq!(d.gpu("NVIDIA GeForce GTX 1060 6GB").unwrap().key, "gtx 1060");
         assert!(d.gpu("Some Unknown Adapter").is_none());
+    }
+
+    #[test]
+    fn scans_alternatives_in_free_text() {
+        let d = db();
+        let g: Vec<_> = d.scan_gpus("NVIDIA GeForce GTX 1060 3 GB or AMD Radeon RX 580 4 GB").into_iter().map(|m| m.key).collect();
+        assert_eq!(g, vec!["gtx 1060", "rx 580"]);
+        let c: Vec<_> = d.scan_cpus("Intel Core i5-8400 | AMD Ryzen 3 3300X").into_iter().map(|m| m.key).collect();
+        assert_eq!(c, vec!["i5-8400", "ryzen 3 3300x"]);
+    }
+
+    #[test]
+    fn estimates_unlisted_cpus() {
+        let a = estimate_cpu("Intel Core i5-4590").unwrap();
+        assert!((60..75).contains(&a), "{a}");
+        let b = estimate_cpu("AMD Ryzen 5 1600X").unwrap();
+        assert!((60..80).contains(&b), "{b}");
+        assert!(estimate_cpu("Intel Core i7-12700K").unwrap() > 130);
+        assert!(estimate_cpu("Pentium G4560").is_none());
     }
 }

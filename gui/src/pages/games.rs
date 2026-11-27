@@ -4,7 +4,8 @@ use super::{page, scroller};
 use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, card, pill};
 use crate::{GameFilter, GameRow, State, empty_note};
 use gologah::analyze::Component;
-use gologah::games::Status;
+use gologah::games::installed::InstalledGame;
+use gologah::games::{Evaluation, Status};
 use gologah::hw::SystemInfo;
 use gologah::i18n::t;
 use gologah::tf;
@@ -80,13 +81,25 @@ pub fn view(s: &State, sys: &SystemInfo, p: &Pal) -> El {
 }
 
 fn game_card(s: &State, r: &GameRow, p: &Pal) -> El {
-    let e = &r.eval;
-    let open = s.expanded.as_deref() == Some(e.game.as_str());
-    let name = e.game.clone();
+    let open = s.expanded.as_deref() == Some(r.eval.game.as_str());
+    let name = r.eval.game.clone();
+    evaluation_card(&r.eval, r.installed.as_ref(), open, p)
+        .key(format!("game-{name}"))
+        .role("button")
+        .label(name.clone())
+        .focusable(true)
+        .hover_fill(p.accent_soft)
+        .on_press(move |s: &mut State| {
+            s.expanded = if s.expanded.as_deref() == Some(name.as_str()) { None } else { Some(name.clone()) };
+        })
+}
 
+/// One game's verdict, per-part status chips and, when `open`, the
+/// requirement table and notes.
+pub fn evaluation_card(e: &Evaluation, installed: Option<&InstalledGame>, open: bool, p: &Pal) -> El {
     let mut title = row().w_full().gap(10.0).center_y()
         .child(text(&e.game).font(BODY_STRONG).color(p.text).dir(Direction::Auto));
-    if let Some(i) = &r.installed {
+    if let Some(i) = installed {
         title = title.child(text(format!("✓ {} · {:.0} GB", i.source, gib(i.size_bytes))).font(SMALL).color(p.muted).dir(Direction::Ltr));
     }
     title = title.child(rune::spacer()).child(pill(e.verdict.label(), p.status(e.verdict)));
@@ -104,20 +117,7 @@ fn game_card(s: &State, r: &GameRow, p: &Pal) -> El {
             .child(text(format!("{} · {}", c.component.label(), c.status.label())).font(SMALL).color(col_))
     }));
 
-    let mut body = card(p)
-        .w_full()
-        .key(format!("game-{name}"))
-        .role("button")
-        .label(e.game.clone())
-        .focusable(true)
-        .hover_fill(p.accent_soft)
-        .child(title)
-        .child(meta)
-        .child(chips)
-        .on_press(move |s: &mut State| {
-            s.expanded = if s.expanded.as_deref() == Some(name.as_str()) { None } else { Some(name.clone()) };
-        });
-
+    let mut body = card(p).w_full().child(title).child(meta).child(chips);
     if open {
         let header = detail_row(p, t("بخش", "Part"), t("سیستم شما", "Yours"), t("حداقل", "Minimum"), t("پیشنهادی", "Recommended"), true);
         body = body
@@ -141,9 +141,12 @@ fn detail_row(p: &Pal, a: &str, b: &str, c: &str, d: &str, head: bool) -> El {
     let font = if head { SMALL_STRONG } else { SMALL };
     let color = if head { p.muted } else { p.text };
     let cell = |s: &str, w: f32| text(s).font(font).color(color).w_frac(w).wrap();
+    // Values like "16 GB" start with a digit, which takes the paragraph's RTL
+    // direction and renders as "GB 16"; isolate them as left-to-right runs.
+    let value = |s: &str, w: f32| if head { cell(s, w) } else { cell(&gologah::i18n::ltr(s), w) };
     row().w_full().gap(8.0)
         .child(cell(a, 0.16))
-        .child(cell(b, 0.24))
-        .child(cell(c, 0.28))
-        .child(cell(d, 0.28))
+        .child(value(b, 0.24))
+        .child(value(c, 0.28))
+        .child(value(d, 0.28))
 }

@@ -1,5 +1,6 @@
 pub mod games;
 pub mod monitor;
+pub mod steam;
 pub mod system;
 
 use rune::{El, ScrollSpec, col};

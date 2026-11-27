@@ -111,7 +111,7 @@ fn detect_cpu(sys: &System, ov: &Overrides) -> CpuInfo {
             matched: Some(key),
         },
         None => CpuInfo {
-            score: estimate_cpu_score(max_ghz, physical),
+            score: db::estimate_cpu(&brand).unwrap_or_else(|| estimate_cpu_score(max_ghz, physical)),
             brand,
             physical_cores: physical,
             logical_cores: logical,

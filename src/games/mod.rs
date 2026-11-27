@@ -160,8 +160,8 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
     let mut checks = Vec::new();
     let mut notes = Vec::new();
 
-    let cpu_min = bar(&game.minimum.cpu, |k| d.cpu_key(k));
-    let cpu_rec = rec.and_then(|r| bar(&r.cpu, |k| d.cpu_key(k)));
+    let cpu_min = bar(&game.minimum.cpu, |k| d.cpu_score(k));
+    let cpu_rec = rec.and_then(|r| bar(&r.cpu, |k| d.cpu_score(k)));
     checks.push(check(
         Component::Cpu,
         Some(s.cpu.score as f32),
@@ -175,8 +175,8 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
         c.need_rec = rec.map(|r| r.cpu.join(" / ")).unwrap_or_else(|| "—".into());
     }
 
-    let gpu_min = bar(&game.minimum.gpu, |k| d.gpu_key(k));
-    let gpu_rec = rec.and_then(|r| bar(&r.gpu, |k| d.gpu_key(k)));
+    let gpu_min = bar(&game.minimum.gpu, |k| d.gpu_score(k));
+    let gpu_rec = rec.and_then(|r| bar(&r.gpu, |k| d.gpu_score(k)));
     checks.push(check(
         Component::Gpu,
         gpu.and_then(|g| g.score).map(|v| v as f32),
@@ -195,8 +195,8 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
     checks.push(check(
         Component::Ram,
         Some(ram + 1.0),
-        Some(game.minimum.ram_gb),
-        rec.map(|r| r.ram_gb),
+        Some(game.minimum.ram_gb).filter(|v| *v > 0.0),
+        rec.map(|r| r.ram_gb).filter(|v| *v > 0.0),
         |v| format!("{v:.0} GB"),
         format!("{:.0} GB", ram.round()),
     ));

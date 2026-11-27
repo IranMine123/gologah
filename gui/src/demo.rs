@@ -14,7 +14,38 @@ pub const SCENES: &[Scene] = &[
     ("games", |s| fill(s, Tab::Games, false)),
     ("games-en", |s| fill(s, Tab::Games, true)),
     ("system-en", |s| fill(s, Tab::System, true)),
+    ("steam", |s| steam(s, false)),
+    ("steam-en", |s| steam(s, true)),
+    ("steam-results", |s| {
+        steam(s, false);
+        s.steam.back();
+    }),
+    ("language", |s| {
+        fill(s, Tab::System, false);
+        s.lang_open = true;
+    }),
 ];
+
+/// Steam tab with a loaded result, built from a Steam-shaped payload so the
+/// snapshot exercises the same parser as a live request.
+fn steam(s: &mut State, english: bool) {
+    fill(s, Tab::Steam, english);
+    s.search = rune::TextEdit::new("elden ring");
+    let payload = serde_json::json!({
+        "1245620": { "success": true, "data": {
+            "name": "ELDEN RING",
+            "header_image": "",
+            "pc_requirements": {
+                "minimum": "<strong>Minimum:</strong><br><ul class=\"bb_ul\"><li><strong>OS:</strong> Windows 10<br></li><li><strong>Processor:</strong> INTEL CORE I5-8400 or AMD RYZEN 3 3300X<br></li><li><strong>Memory:</strong> 12 GB RAM<br></li><li><strong>Graphics:</strong> NVIDIA GEFORCE GTX 1060 3 GB or AMD RADEON RX 580 4 GB<br></li><li><strong>Storage:</strong> 60 GB available space<br></li></ul>",
+                "recommended": "<strong>Recommended:</strong><br><ul class=\"bb_ul\"><li><strong>OS:</strong> Windows 10/11<br></li><li><strong>Processor:</strong> INTEL CORE I7-8700K or AMD RYZEN 5 3600X<br></li><li><strong>Memory:</strong> 16 GB RAM<br></li><li><strong>Graphics:</strong> NVIDIA GEFORCE GTX 1070 8 GB or AMD RADEON RX VEGA 56 8 GB<br></li><li><strong>Storage:</strong> 60 GB available space<br></li></ul>"
+            }
+        }}
+    });
+    let game = gologah::steam::from_appdetails(1245620, &payload).ok();
+    let hit = |id, name: &str| gologah::steam::SearchHit { id, name: name.into(), tiny_image: String::new() };
+    s.steam.show(vec![hit(1245620, "ELDEN RING"), hit(2778580, "ELDEN RING NIGHTREIGN")], game);
+    recompute(s);
+}
 
 fn fill(s: &mut State, tab: Tab, english: bool) {
     s.demo = true;

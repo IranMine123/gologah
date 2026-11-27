@@ -1,6 +1,6 @@
 //! گلوگاه (gologah) — system bottleneck detector and game requirement checker.
 
-use gologah::{analyze, games, hw, i18n, monitor, report, tf, ui};
+use gologah::{analyze, games, hw, i18n, monitor, report, steam, tf, ui};
 
 use analyze::{Analysis, Severity};
 use anyhow::Result;
@@ -66,6 +66,19 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Search the Steam store and check any game's requirements against this system
+    Steam {
+        /// Game name to search for
+        query: Option<String>,
+        /// Look up a Steam app id directly instead of searching
+        #[arg(long)]
+        appid: Option<u32>,
+        /// Which search result to check (1 = first)
+        #[arg(short, long, default_value_t = 1)]
+        pick: usize,
+        #[arg(long)]
+        json: bool,
+    },
     /// Write a full HTML report
     Report {
         #[arg(short, long, default_value = "gologah-report.html")]
@@ -120,6 +133,41 @@ fn main() -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&serde_json::json!({ "games": ev, "installed_without_data": unknown }))?);
             } else {
                 print_games(&sys, &evals, &unknown, installed.is_empty() && !all && search.is_none(), verbose);
+            }
+        }
+        Cmd::Steam { query, appid, pick, json } => {
+            let id = match (appid, query) {
+                (Some(id), _) => id,
+                (None, Some(q)) => {
+                    let hits = steam::search(&q)?;
+                    if hits.is_empty() {
+                        anyhow::bail!(tf!("چیزی برای «{}» در استیم پیدا نشد.", "Nothing found on Steam for \"{}\".", q));
+                    }
+                    if !json {
+                        ui::heading(t("نتایج جستجو در استیم", "Steam search results"));
+                        for (i, h) in hits.iter().enumerate().take(10) {
+                            let mark = if i + 1 == pick { green("▶") } else { " ".into() };
+                            println!("  {mark} {:>2}. {} {}", i + 1, h.name, dim(&format!("(appid {})", h.id)));
+                        }
+                    }
+                    hits.get(pick.saturating_sub(1)).ok_or_else(|| anyhow::anyhow!("--pick {pick} is out of range"))?.id
+                }
+                (None, None) => anyhow::bail!(t("نام بازی یا --appid را بدهید.", "Give a game name or --appid.")),
+            };
+            let sg = steam::details(id)?;
+            let sys = hw::detect(&ov);
+            let ev = games::evaluate(&sg.game, &sys);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&serde_json::json!({ "steam": sg, "evaluation": ev }))?);
+            } else {
+                print_games(&sys, &[(ev, None)], &[], false, true);
+                if !sg.unmatched.is_empty() {
+                    println!();
+                    println!("  {}", yellow(t("این قطعه‌ها در پایگاه‌داده نیستند (آن بخش «نامشخص» است):", "These parts are not in the database (that part shows as Unknown):")));
+                    for u in &sg.unmatched {
+                        println!("    • {u}");
+                    }
+                }
             }
         }
         Cmd::Report { output, monitor: mon, db } => {

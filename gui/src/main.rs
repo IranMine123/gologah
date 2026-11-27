@@ -6,6 +6,7 @@
 
 mod demo;
 mod pages;
+mod steam_ui;
 mod style;
 
 use gologah::analyze::{self, Analysis};
@@ -13,17 +14,18 @@ use gologah::games::{self, Evaluation, Game, installed::InstalledGame};
 use gologah::hw::{self, SystemInfo};
 use gologah::i18n::{self, Lang, t};
 use gologah::monitor::{self, Diagnosis, Sample, Sampler};
-use rune::{AppSpec, Cx, Direction, El, Tx, Waker, col, el, row, spacer, text};
+use rune::{AppSpec, Cx, Direction, El, TextEdit, Tx, Waker, col, row, spacer, text};
+use rune_kit::{Kit, Select, SelectAppearance};
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 use style::{BODY, H1, SMALL, SMALL_STRONG, pal};
 
 const FONTS: &[&[u8]] = &[
-    include_bytes!("../assets/Vazirmatn-Regular.ttf"),
-    include_bytes!("../assets/Vazirmatn-Medium.ttf"),
-    include_bytes!("../assets/Vazirmatn-SemiBold.ttf"),
-    include_bytes!("../assets/Vazirmatn-Bold.ttf"),
+    include_bytes!("../../assets/fonts/Vazirmatn-Regular.ttf"),
+    include_bytes!("../../assets/fonts/Vazirmatn-Medium.ttf"),
+    include_bytes!("../../assets/fonts/Vazirmatn-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/Vazirmatn-Bold.ttf"),
 ];
 
 /// Samples kept for the charts (one per second).
@@ -36,6 +38,7 @@ pub enum Tab {
     System,
     Monitor,
     Games,
+    Steam,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,6 +73,10 @@ pub struct State {
     pub diagnoses: Vec<Diagnosis>,
     /// Snapshot scenes fill fixed data and keep the worker threads off.
     pub demo: bool,
+    pub lang_open: bool,
+    pub search: TextEdit,
+    pub steam: steam_ui::SteamUi,
+    pub waker: Option<Waker>,
     scan_rx: Option<Receiver<Scan>>,
     sample_rx: Option<Receiver<Sample>>,
 }
@@ -91,6 +98,10 @@ fn init() -> State {
         history: VecDeque::with_capacity(HISTORY),
         diagnoses: Vec::new(),
         demo: false,
+        lang_open: false,
+        search: TextEdit::new(""),
+        steam: steam_ui::SteamUi::default(),
+        waker: None,
         scan_rx: None,
         sample_rx: None,
     }
@@ -100,6 +111,7 @@ fn setup(s: &mut State, wake: Waker) {
     if s.demo {
         return;
     }
+    s.waker = Some(wake.clone());
     let (scan_tx, scan_rx) = channel();
     let w = wake.clone();
     std::thread::spawn(move || {
@@ -141,6 +153,11 @@ fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
         tx.instant();
         changed = true;
     }
+    let (steam_changed, steam_loaded) = s.steam.drain();
+    if steam_loaded {
+        evaluate_steam(s);
+    }
+    changed |= steam_changed;
     if let Some(rx) = &s.sample_rx {
         let mut got = false;
         while let Ok(sample) = rx.try_recv() {
@@ -180,6 +197,15 @@ pub fn recompute(s: &mut State) {
         s.games.push(GameRow { eval: games::evaluate(g, sys), installed: None });
     }
     refresh_diagnoses(s);
+    evaluate_steam(s);
+}
+
+/// (Re)evaluate the loaded Steam game against this system.
+pub fn evaluate_steam(s: &mut State) {
+    s.steam.eval = match (&s.sys, &s.steam.game) {
+        (Some(sys), Some(g)) => Some(games::evaluate(&g.game, sys)),
+        _ => None,
+    };
 }
 
 pub fn refresh_diagnoses(s: &mut State) {
@@ -199,31 +225,39 @@ fn set_english(s: &mut State, english: bool) {
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let p = pal(cx.system_dark());
+    let dark = cx.system_dark();
+    let p = pal(dark);
+    let kit = Kit::neutral(dark);
+    let mut layer: Vec<El> = Vec::new();
     let body = match (&s.sys, &s.analysis) {
         (Some(sys), Some(a)) => match s.tab {
             Tab::System => pages::system::view(s, sys, a, &p),
             Tab::Monitor => pages::monitor::view(s, &p),
             Tab::Games => pages::games::view(s, sys, &p),
+            Tab::Steam => pages::steam::view(s, &p, &kit),
         },
         _ => col().w_full().grow(1.0).center().gap(8.0)
             .child(text(t("در حال شناسایی سخت‌افزار…", "Detecting hardware…")).font(style::H2).color(p.text))
             .child(text(t("چند لحظه صبر کنید", "One moment")).font(SMALL).color(p.muted)),
     };
 
-    col().key("root")
+    let base = col().key("root")
         .dir(if s.english { Direction::Ltr } else { Direction::Rtl })
         .w_full()
         .h_full()
         .fill(p.bg)
-        .child(header(s, &p))
-        .child(body.shrink().min_h(0.0))
+        .child(header(s, &p, &kit, &mut layer))
+        .child(body.shrink().min_h(0.0));
+    rune_kit::root(base, layer)
 }
 
-fn header(s: &State, p: &style::Pal) -> El {
+/// Languages offered in the dropdown, each shown in its own script.
+const LANGUAGES: [&str; 2] = ["فارسی", "English"];
+
+fn header(s: &State, p: &style::Pal, kit: &Kit, layer: &mut Vec<El>) -> El {
     let tab = |key: &'static str, label: &str, which: Tab| {
         let on = s.tab == which;
-        el().key(key)
+        rune::el().key(key)
             .role("tab")
             .label(label.to_string())
             .focusable(true)
@@ -235,20 +269,19 @@ fn header(s: &State, p: &style::Pal) -> El {
             .child(text(label).font(if on { SMALL_STRONG } else { style::SMALL }).color(if on { p.accent } else { p.text }))
             .on_press(move |s: &mut State| s.tab = which)
     };
-    let lang = el().key("lang")
-        .role("button")
-        .label("Language")
-        .focusable(true)
-        .px(10.0)
-        .py(5.0)
-        .radius(8.0)
-        .border(1.0, p.border)
-        .hover_fill(p.accent_soft)
-        .child(text(if s.english { "فارسی" } else { "English" }).font(SMALL).color(p.text))
-        .on_press(|s: &mut State| {
-            let en = !s.english;
-            set_english(s, en);
-        });
+    let lang = Select::new("lang", &LANGUAGES)
+        .label(t("زبان", "Language"))
+        .appearance(SelectAppearance::Field)
+        .width(130.0)
+        .current(Some(LANGUAGES[usize::from(s.english)]))
+        .open(s.lang_open)
+        .on_toggle(|s: &mut State| s.lang_open = !s.lang_open)
+        .on_close(|s: &mut State| s.lang_open = false)
+        .on_choose(|s: &mut State, v: &str, _tx: &mut Tx| {
+            s.lang_open = false;
+            set_english(s, v == "English");
+        })
+        .build(kit, layer);
 
     row().key("header")
         .w_full()
@@ -268,7 +301,8 @@ fn header(s: &State, p: &style::Pal) -> El {
             row().role("tablist").gap(4.0)
                 .child(tab("tab-system", t("سیستم", "System"), Tab::System))
                 .child(tab("tab-monitor", t("پایش زنده", "Live monitor"), Tab::Monitor))
-                .child(tab("tab-games", t("بازی‌ها", "Games"), Tab::Games)),
+                .child(tab("tab-games", t("بازی‌ها", "Games"), Tab::Games))
+                .child(tab("tab-steam", t("جستجو در استیم", "Steam search"), Tab::Steam)),
         )
         .child(lang)
 }

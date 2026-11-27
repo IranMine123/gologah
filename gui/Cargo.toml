@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 gologah = { path = ".." }
 rune = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", default-features = false }
+serde_json = "1"
 
 # The GUI is its own workspace so the CLI builds without Rune's dependency tree.
 [workspace]
