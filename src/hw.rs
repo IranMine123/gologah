@@ -46,8 +46,13 @@ pub struct SystemInfo {
     pub disks: Vec<DiskInfo>,
 }
 
+/// Bytes → GiB.
+pub fn gib(bytes: u64) -> f64 {
+    bytes as f64 / 1024f64.powi(3)
+}
+
 /// User-supplied overrides for when auto-detection guesses wrong.
-#[derive(Default, Clone)]
+#[derive(Clone, Debug, Default)]
 pub struct Overrides {
     pub cpu: Option<String>,
     pub gpu: Option<String>,
@@ -65,7 +70,7 @@ impl SystemInfo {
     }
 
     pub fn ram_gb(&self) -> f64 {
-        crate::ui::gib(self.ram_bytes)
+        gib(self.ram_bytes)
     }
 }
 

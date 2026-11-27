@@ -138,7 +138,7 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
 
     // --- VRAM ---------------------------------------------------------------
     if let Some(vram) = gpu.and_then(|g| if g.integrated { None } else { g.vram_bytes }) {
-        let gb = crate::ui::gib(vram);
+        let gb = crate::hw::gib(vram);
         let (sev, title) = if gb < 3.5 {
             (Critical, tf!("حافظه گرافیک {:.0} گیگابایت است؛ بسیاری از بازی‌های جدید حداقل ۶ گیگ می‌خواهند.", "Only {:.0} GB VRAM; many new games require at least 6 GB.", gb))
         } else if gb < 5.5 {

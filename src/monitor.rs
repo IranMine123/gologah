@@ -4,10 +4,8 @@
 use crate::analyze::{Component, Severity};
 use crate::i18n::t;
 use crate::tf;
-use crate::ui;
 use serde::Serialize;
-use std::io::Write;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use sysinfo::{Components, Disks, Gpus, System};
 
 #[derive(Serialize, Clone, Copy, Debug, Default)]
@@ -127,46 +125,6 @@ impl Sampler {
             cpu_temp,
         }
     }
-}
-
-pub fn run(duration: Duration, interval: Duration, quiet: bool) -> Summary {
-    let mut sampler = Sampler::new();
-    // CPU usage is a delta; the first reading needs a baseline.
-    std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL.max(Duration::from_millis(250)));
-    sampler.sample();
-
-    let start = Instant::now();
-    let mut samples = Vec::new();
-    while start.elapsed() < duration {
-        std::thread::sleep(interval);
-        let s = sampler.sample();
-        if !quiet {
-            print_live(&s, start.elapsed(), duration);
-        }
-        samples.push(s);
-    }
-    if !quiet {
-        println!();
-    }
-    summarize(&samples)
-}
-
-fn print_live(s: &Sample, el: Duration, total: Duration) {
-    let gpu = s.gpu_util.map_or("  n/a".to_string(), |g| format!("{} {:>3.0}%", ui::bar(g, 8), g));
-    let line = format!(
-        "\r[{:>3}/{:<3}s] CPU {} {:>3.0}% (max core {:>3.0}%) │ GPU {} │ RAM {} {:>3.0}% │ Disk {:>6.1} MB/s ",
-        el.as_secs(),
-        total.as_secs(),
-        ui::bar(s.cpu_total, 8),
-        s.cpu_total,
-        s.cpu_max_core,
-        gpu,
-        ui::bar(s.ram_pct, 6),
-        s.ram_pct,
-        s.disk_mb_s
-    );
-    print!("{line}");
-    let _ = std::io::stdout().flush();
 }
 
 fn mean(xs: impl Iterator<Item = f32>) -> Option<f32> {

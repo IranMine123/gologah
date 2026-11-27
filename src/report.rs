@@ -6,7 +6,7 @@ use crate::games::{Evaluation, Status, installed::InstalledGame};
 use crate::hw::SystemInfo;
 use crate::i18n::{is_en, t};
 use crate::monitor::Summary;
-use crate::ui::gib;
+use crate::hw::gib;
 use std::fmt::Write;
 
 const VAZIR_REGULAR: &[u8] = include_bytes!("../assets/fonts/Vazirmatn-Regular.ttf");

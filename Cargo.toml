@@ -1,22 +1,42 @@
 [package]
 name = "gologah"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-description = "System bottleneck detector and game requirement checker (Persian/English)"
+description = "Desktop app that finds system bottlenecks and shows each game's hardware limits (Persian/English)"
 license = "MIT"
 readme = "README.md"
-keywords = ["bottleneck", "hardware", "gaming", "benchmark", "persian"]
-categories = ["command-line-utilities"]
+keywords = ["bottleneck", "hardware", "gaming", "steam", "persian"]
+categories = ["gui"]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "gologah"
+path = "src/app/main.rs"
 
 [dependencies]
 anyhow = "1.0.105"
-clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sysinfo = "0.40.4"
 ureq = { version = "3.5.2", features = ["json"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", default-features = false }
+
+# Rune's vendored crates. Cargo doesn't inherit patches from a dependency, so
+# every app that builds Rune repeats this table at the same revision.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
 
 [profile.release]
-lto = true
+lto = "thin"
 codegen-units = 1
 strip = true

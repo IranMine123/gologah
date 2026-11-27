@@ -201,7 +201,7 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
         format!("{:.0} GB", ram.round()),
     ));
 
-    let vram = gpu.filter(|g| !g.integrated).and_then(|g| g.vram_bytes).map(|b| crate::ui::gib(b) as f32);
+    let vram = gpu.filter(|g| !g.integrated).and_then(|g| g.vram_bytes).map(|b| crate::hw::gib(b) as f32);
     if game.minimum.vram_gb > 0.0 {
         checks.push(check(
             Component::Vram,
