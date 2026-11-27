@@ -1,5 +1,5 @@
-// Self-contained HTML report (renders Persian RTL correctly, unlike most
-// terminals).
+//! Self-contained HTML report (renders Persian RTL correctly, unlike most
+//! terminals).
 
 use crate::analyze::{Analysis, Severity};
 use crate::games::{Evaluation, Status, installed::InstalledGame};

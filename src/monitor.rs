@@ -1,5 +1,5 @@
-// Live bottleneck detection: sample CPU / GPU / RAM / disk while a game is
-// running and diagnose which resource saturates first.
+//! Live bottleneck detection: sample CPU / GPU / RAM / disk while a game is
+//! running and diagnose which resource saturates first.
 
 use crate::analyze::{Component, Severity};
 use crate::i18n::t;
@@ -39,17 +39,25 @@ pub struct Summary {
     pub diagnoses: Vec<Diagnosis>,
 }
 
-struct Sampler {
+/// Samples live system load; call [`Sampler::sample`] at a steady interval
+/// (CPU usage is measured as a delta between calls).
+pub struct Sampler {
     sys: System,
     gpus: Option<Gpus>,
     disks: Disks,
     comps: Components,
-    io: crate::monitor::diskio::DiskIo,
+    io: diskio::DiskIo,
     last: Instant,
 }
 
+impl Default for Sampler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Sampler {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let mut sys = System::new().expect("system info");
         sys.refresh_cpu_usage();
         sys.refresh_memory();
@@ -63,7 +71,7 @@ impl Sampler {
         }
     }
 
-    fn sample(&mut self) -> Sample {
+    pub fn sample(&mut self) -> Sample {
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
         self.disks.refresh(false);
@@ -203,7 +211,7 @@ pub fn summarize(samples: &[Sample]) -> Summary {
     Summary { samples: samples.len(), diagnoses: diagnose(&avg, &p, swap_growth), avg, p95: p }
 }
 
-// Turn averaged load into an ordered list of bottlenecks.
+/// Turn averaged load into an ordered list of bottlenecks.
 pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosis> {
     use Component::*;
     use Severity::*;
@@ -266,7 +274,7 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
     out
 }
 
-// Disk "busy" percentage. Only Linux exposes this cheaply (/proc/diskstats).
+/// Disk "busy" percentage. Only Linux exposes this cheaply (/proc/diskstats).
 mod diskio {
     #[cfg(target_os = "linux")]
     pub struct DiskIo {

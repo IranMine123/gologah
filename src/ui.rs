@@ -1,4 +1,4 @@
-// Terminal presentation helpers: colors, bars, headings.
+//! Terminal presentation helpers: colors, bars, headings.
 
 use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,7 +46,7 @@ pub fn heading(s: &str) {
     println!("{}", bold(&cyan(&format!("━━ {s} ━━"))));
 }
 
-// Color a percentage by load: green < warn <= yellow < crit <= red.
+/// Color a percentage by load: green < warn <= yellow < crit <= red.
 pub fn by_load(pct: f32, warn: f32, crit: f32, text: &str) -> String {
     if pct >= crit {
         red(text)
@@ -57,7 +57,7 @@ pub fn by_load(pct: f32, warn: f32, crit: f32, text: &str) -> String {
     }
 }
 
-// A fixed-width usage bar such as `[██████░░░░]`.
+/// A fixed-width usage bar such as `[██████░░░░]`.
 pub fn bar(pct: f32, width: usize) -> String {
     let pct = pct.clamp(0.0, 100.0);
     let filled = ((pct / 100.0) * width as f32).round() as usize;

@@ -1,0 +1,33 @@
+[package]
+name = "gologah-gui"
+version = "0.1.0"
+edition = "2024"
+description = "Desktop app for gologah (Rune UI): system bottlenecks, live monitor and per-game limits"
+license = "MIT"
+
+[[bin]]
+name = "gologah-gui"
+path = "src/main.rs"
+
+[dependencies]
+gologah = { path = ".." }
+rune = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+
+# The GUI is its own workspace so the CLI builds without Rune's dependency tree.
+[workspace]
+
+# Rune's vendored crates. Cargo doesn't inherit patches from a dependency, so
+# every app that builds Rune repeats this table at the same revision.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4" }
+
+[profile.release]
+lto = "thin"
+strip = true

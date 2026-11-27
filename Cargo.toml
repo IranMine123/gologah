@@ -2,7 +2,7 @@
 name = "gologah"
 version = "0.1.0"
 edition = "2024"
-description = "System bottleneck detector and game requirement checker"
+description = "System bottleneck detector and game requirement checker (Persian/English)"
 license = "MIT"
 readme = "README.md"
 keywords = ["bottleneck", "hardware", "gaming", "benchmark", "persian"]

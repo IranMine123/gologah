@@ -1,13 +1,6 @@
 //! گلوگاه (gologah) — system bottleneck detector and game requirement checker.
 
-mod analyze;
-mod db;
-mod games;
-mod hw;
-mod i18n;
-mod monitor;
-mod report;
-mod ui;
+use gologah::{analyze, games, hw, i18n, monitor, report, tf, ui};
 
 use analyze::{Analysis, Severity};
 use anyhow::Result;
@@ -22,16 +15,16 @@ use ui::{bold, cyan, dim, gib, green, red, yellow};
 #[derive(Parser)]
 #[command(name = "gologah", version, about = "System bottleneck detector & game requirement checker / شناسایی گلوگاه سیستم و محدودیت بازی‌ها")]
 struct Cli {
-    // Output language
+    /// Output language
     #[arg(long, value_enum, default_value = "fa", global = true)]
     lang: Lang,
-    // Disable colored output
+    /// Disable colored output
     #[arg(long, global = true)]
     no_color: bool,
-    // Override detected CPU model, e.g. "i5-12400"
+    /// Override detected CPU model, e.g. "i5-12400"
     #[arg(long, global = true)]
     cpu: Option<String>,
-    // Override detected GPU model, e.g. "RTX 3060"
+    /// Override detected GPU model, e.g. "RTX 3060"
     #[arg(long, global = true)]
     gpu: Option<String>,
     #[command(subcommand)]
@@ -40,40 +33,40 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    // Detect hardware and static bottlenecks (default)
+    /// Detect hardware and static bottlenecks (default)
     Scan {
         #[arg(long)]
         json: bool,
     },
-    // Sample live load (run while playing) and diagnose the bottleneck
+    /// Sample live load (run while playing) and diagnose the bottleneck
     Monitor {
-        // Duration in seconds
+        /// Duration in seconds
         #[arg(short, long, default_value_t = 30)]
         duration: u64,
-        // Sampling interval in milliseconds
+        /// Sampling interval in milliseconds
         #[arg(short, long, default_value_t = 1000)]
         interval: u64,
         #[arg(long)]
         json: bool,
     },
-    // Compare installed games (Steam/Epic) and the built-in database with this system
+    /// Compare installed games (Steam/Epic) and the built-in database with this system
     Games {
-        // Show every game in the database, not only installed ones
+        /// Show every game in the database, not only installed ones
         #[arg(short, long)]
         all: bool,
-        // Filter games by name
+        /// Filter games by name
         #[arg(short, long)]
         search: Option<String>,
-        // Extra game requirement database (JSON, same format as data/games.json)
+        /// Extra game requirement database (JSON, same format as data/games.json)
         #[arg(long)]
         db: Option<PathBuf>,
-        // Show the full requirement breakdown for each game
+        /// Show the full requirement breakdown for each game
         #[arg(short, long)]
         verbose: bool,
         #[arg(long)]
         json: bool,
     },
-    // Write a full HTML report
+    /// Write a full HTML report
     Report {
         #[arg(short, long, default_value = "gologah-report.html")]
         output: PathBuf,
@@ -153,8 +146,8 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-// Evaluate installed games (and optionally the whole DB). Installed games
-// come first; returns installed titles that have no requirement data too.
+/// Evaluate installed games (and optionally the whole DB). Installed games
+/// come first; returns installed titles that have no requirement data too.
 fn collect_games<'a>(
     sys: &SystemInfo,
     list: &[games::Game],
@@ -183,7 +176,7 @@ fn collect_games<'a>(
     (evals, unknown)
 }
 
-// Printing
+// ------------------------------------------------------------ printing -----
 
 fn sev_icon(s: Severity) -> String {
     match s {

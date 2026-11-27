@@ -1,4 +1,4 @@
-// Embedded hardware performance tables and fuzzy name matching.
+//! Embedded hardware performance tables and fuzzy name matching.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ struct RawDb {
     gpus: BTreeMap<String, u32>,
 }
 
-// One table row with its pre-tokenized name.
+/// One table row with its pre-tokenized name.
 struct Entry {
     key: String,
     tokens: Vec<String>,
@@ -24,14 +24,14 @@ pub struct HardwareDb {
     gpus: Vec<Entry>,
 }
 
-// Result of a successful lookup.
+/// Result of a successful lookup.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Matched {
     pub key: String,
     pub score: u32,
 }
 
-// Reference "top-end" scores used to put CPU and GPU on a common 0–100 scale.
+/// Reference "top-end" scores used to put CPU and GPU on a common 0–100 scale.
 pub const CPU_REF: f32 = 215.0; // Ryzen 7 9800X3D
 pub const GPU_REF: f32 = 36000.0; // RTX 4090
 
@@ -48,9 +48,9 @@ pub fn db() -> &'static HardwareDb {
     })
 }
 
-// Lowercase, strip trademark noise, and split into tokens. Digit/letter
-// boundaries are split too, so "RX 6600XT", "rx 6600 xt" and "i5-8400"
-// "i5 8400" all normalize identically.
+/// Lowercase, strip trademark noise, and split into tokens. Digit/letter
+/// boundaries are split too, so "RX 6600XT", "rx 6600 xt" and "i5-8400"
+/// / "i5 8400" all normalize identically.
 pub fn tokenize(name: &str) -> Vec<String> {
     let lowered = name
         .to_lowercase()
