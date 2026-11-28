@@ -1,11 +1,230 @@
-# Gologah
+<p align="center">
+  <img src="logo/logo.png" alt="Gologah logo" width="128">
+</p>
 
-Gologah is a native hardware monitoring and gaming compatibility application for Windows 10/11, Linux.
+<h1 align="center">Gologah</h1>
 
-# How to use
+<p align="center">
+  Find your system's bottlenecks and see each game's hardware limits.
+</p>
+
+<p align="center">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-orange?logo=rust">
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux-blue">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-green">
+  <img alt="UI" src="https://img.shields.io/badge/UI-Rune-6c5ce7">
+</p>
+
+---
+
+**Gologah** (Persian for *bottleneck*) is an open-source desktop app written in Rust with the [Rune](https://github.com/anomalyco/rune) UI. It detects your hardware, tells you which part is holding the rest back, and shows where your system stands for each game: below minimum, minimum, recommended, or above.
+
+## Contents
+
+[Features](#features) | [Screenshots](#screenshots) | [Installation](#installation) | [Using the app](#using-the-app) | [Adding games](#adding-games) | [How it works](#how-it-works) | [Development](#development)
+ | [License](#license)
+
+## Features
+
+- **Hardware detection:** CPU (model, cores, threads), GPU with VRAM, RAM, swap, and disks (SSD or HDD).
+- **Bottleneck analysis:** CPU/GPU balance, RAM and VRAM shortage, core count, mechanical or nearly full disks, and the graphics preset to expect at 1080p.
+- **Live monitor:** samples CPU (total and busiest core), GPU, VRAM, RAM, disk activity and CPU temperature every second. It draws a 90-second chart and diagnoses the bottleneck from the last 30 seconds.
+- **Installed games:** finds **Steam** (all libraries) and **Epic Games** titles and compares your system with each game's official minimum and recommended specs.
+- **Steam search:** look up any game on the Steam store by name. Its requirements are fetched straight from Steam, so no API key is needed.
+- **HTML report:** all results in one shareable file, with the Vazirmatn font embedded, right-to-left support and a dark mode.
+- **Persistent settings:** language, manual CPU/GPU model and an extra games file are remembered between runs.
+
+## Screenshots
+
+<table class="table">
+  <thead>
+    <tr>
+      <th scope="col" width="1000px">System</th>
+      <th scope="col" width="1000px">Monitor</th>
+      <th scope="col" width="1000px">Games</th>
+      <th scope="col" width="1000px">Steam results</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <img src="./screenshots/1-system.png" width="100%" alt="System">
+      </td>
+      </td>
+      <td>
+        <img src="./screenshots/2-monitor.png" width="100%" alt="Monitor">
+      </td>
+      <td>
+        <img src="./screenshots/3-games.png" width="100%" alt="Games">
+      </td>
+      <td>
+        <img src="./screenshots/4-steam-results.png" width="100%" alt="Steam results">
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<table class="table">
+  <thead>
+    <tr>
+      <th scope="col" width="1000px">Steam</th>
+      <th scope="col" width="1000px">Settings</th>
+      <th scope="col" width="1000px">Language</th>
+      <th scope="col" width="1000px">Report saved</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <img src="./screenshots/5-steam.png" width="100%" alt="Steam">
+      </td>
+      </td>
+      <td>
+        <img src="./screenshots/6-settings.png" width="100%" alt="Settings">
+      </td>
+      <td>
+        <img src="./screenshots/7-language.png" width="100%" alt="Language">
+      </td>
+      <td>
+        <img src="./screenshots/8-report-saved.png" width="100%" alt="Report saved">
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+> Hardware and game data in these screenshots are sample values.
+
+## Installation
+
+### Requirements
+
+- [Rust](https://rustup.rs), stable toolchain. The project uses edition 2024.
+- **Linux:** the following packages are needed to build:
+
+  ```bash
+  # Debian / Ubuntu / Linux Mint
+  sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev
+  ```
+
+  The file dialogs use the XDG Desktop Portal, which GNOME, KDE and Cinnamon ship by default.
+- **Windows:** Visual Studio Build Tools with the "Desktop development with C++" workload.
+
+### Build and run
 
 ```bash
 git clone https://github.com/Rayiumir/gologah.git
 cd gologah/
 cargo run
 ```
+
+## Using the app
+
+The app has five pages, chosen from the bar at the top. Change the language from the dropdown in the corner of the header.
+
+### 1. System
+
+Shows your hardware, the relative CPU and GPU indices (100 = top tier), and the graphics preset to expect for new games at 1080p. Below that is a list of bottlenecks and warnings, each with advice on how to fix it.
+
+At the bottom of the page, **Save report…** writes an HTML report with your hardware, bottlenecks, every game's verdict and the live monitoring result. After saving, **Open** shows it in your browser.
+
+### 2. Live monitor
+
+Leave the app open while you play. Current usage is shown with a 90-second chart, and the last 30 seconds are used to decide whether:
+
+- you are **GPU-bound** (the graphics card is fully loaded, which is normal in games),
+- you are **CPU-bound** (including when only one core is maxed out),
+- or RAM, VRAM, disk or CPU temperature is limiting you.
+
+### 3. Games
+
+Lists installed games and the games in the built-in database. Each game shows its overall verdict, the limiting part, and the expected quality (for example "Low · ~30 FPS @1080p"). Click a game to open a part-by-part comparison against the minimum and recommended specs.
+
+| Verdict | Meaning |
+|---|---|
+| Below min | At least one part is weaker than the minimum requirement |
+| Minimum | The game runs, at low settings |
+| Recommended | The experience the publisher intended |
+| Exceeds | Headroom for higher settings |
+| Unknown | A part wasn't found in the database |
+
+### 4. Steam search
+
+Type a game name (English names work best) and press Enter. Pick a game from the results to see the full comparison, along with the original requirement text from Steam. **Open in Steam** opens the game's store page in your browser.
+
+### 5. Settings
+
+- **Hardware detection:** if the CPU or GPU was detected wrongly, type the model (for example `i5-12400` or `RTX 3060`) and click **Apply and detect again**. **Back to automatic** clears it.
+- **More games:** add a JSON file with your own games. The format is described in [Adding games](#adding-games).
+
+Settings are stored in:
+
+| OS | Path |
+|---|---|
+| Windows | `%APPDATA%\gologah\settings.json` |
+| Linux | `~/.config/gologah/settings.json` (or `$XDG_CONFIG_HOME/gologah/`) |
+
+## Adding games
+
+Create a JSON file with the same structure as [`data/games.json`](data/games.json) and add it from **Settings → Choose file…**. A game with the same name as a built-in one replaces it.
+
+```json
+{
+  "games": [
+    {
+      "name": "Cyberpunk 2077",
+      "steam_appid": 1091500,
+      "storage_gb": 70,
+      "ssd": true,
+      "minimum": {
+        "cpu": ["i7-6700", "ryzen 5 1600"],
+        "gpu": ["gtx 1060", "rx 580"],
+        "ram_gb": 12,
+        "vram_gb": 6
+      },
+      "recommended": {
+        "cpu": ["i7-12700", "ryzen 7 7800x3d"],
+        "gpu": ["rtx 2060 super", "rx 5700 xt"],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
+    }
+  ]
+}
+```
+
+- `cpu` and `gpu` list alternatives. The weakest listed part sets the bar.
+- `ssd: true` means the publisher requires an SSD.
+- Part names must exist in [`data/hardware.json`](data/hardware.json). Unknown parts show as *Unknown*.
+- For games that aren't listed, the **Steam search** page is usually quicker.
+
+## How it works
+
+- **Part scores:** every CPU and GPU has a relative score in [`data/hardware.json`](data/hardware.json). Intel Core and AMD Ryzen CPUs that aren't listed are estimated from their generation and tier. Scores are for relative comparison and are not benchmarks.
+- **CPU/GPU balance:** a GPU-to-CPU score ratio above 1.6 means the CPU holds the GPU back. Below 0.45, the GPU is the weak link.
+- **Live diagnosis:**
+  - Average GPU usage of 90% or more means GPU-bound.
+  - CPU at 85% or more, or one core at 92% or more while the GPU waits, means CPU-bound.
+  - RAM, VRAM, disk and temperature are judged by their 95th percentile.
+- **Steam:** uses the public store endpoints (`storesearch` and `appdetails`) and extracts part names from the requirement text.
+
+## Development
+
+```bash
+cargo test                                   # run tests
+cargo clippy --all-targets -- -D warnings    # lint
+```
+
+To take screenshots without real hardware, run one of the sample scenes from `src/app/demo.rs` in a debug build:
+
+```bash
+cargo run -- --snap system.png --scene system
+```
+
+Available scenes: `system`, `monitor`, `games`, `steam`, `steam-results`, `settings`, `language`, `report-saved`, and the English versions `system-en`, `games-en` and `steam-en`.
+
+## License
+
+Gologah is released under the [GPL-3.0](LICENSE) license.
+
+The [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font by Saber Rastikerdar is embedded under the [SIL Open Font License 1.1](assets/fonts/Vazirmatn-LICENSE.txt). Game requirements come from the Steam store and the publishers' official listings.
+
