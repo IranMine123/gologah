@@ -10,9 +10,9 @@ pub struct CpuInfo {
     pub physical_cores: usize,
     pub logical_cores: usize,
     pub max_ghz: f32,
-    /// Relative gaming index (i7-8700 = 100).
+    // Relative gaming index (i7-8700 = 100).
     pub score: u32,
-    /// Database row it matched, or `None` when the score is an estimate.
+    // Database row it matched, or `None` when the score is an estimate.
     pub matched: Option<String>,
 }
 
@@ -214,7 +214,7 @@ fn detect_disks() -> Vec<DiskInfo> {
             }
         })
         .collect();
-    / De-duplicate bind mounts / subvolumes of the same device.
+    // De-duplicate bind mounts / subvolumes of the same device.
     out.sort_by(|a, b| b.is_system.cmp(&a.is_system).then(a.mount.len().cmp(&b.mount.len())));
     let mut seen = std::collections::HashSet::new();
     out.retain(|d| seen.insert((d.name.clone(), d.total_bytes)));

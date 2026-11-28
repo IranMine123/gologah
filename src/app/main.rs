@@ -20,7 +20,7 @@ use gologah::tf;
 use gologah::monitor::{self, Diagnosis, Sample, Sampler};
 use settings::Settings;
 use std::path::{Path, PathBuf};
-use rune::{AppSpec, Cx, Direction, El, TextEdit, Tx, Waker, col, row, spacer, text};
+use rune::{AppSpec, Cx, Direction, El, Image, ImageCache, SurfaceFit, TextEdit, Tx, Waker, col, el, row, spacer, text};
 use rune_kit::{Kit, Select, SelectAppearance};
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, channel};
@@ -94,6 +94,8 @@ pub struct State {
     pub search: TextEdit,
     pub steam: steam_ui::SteamUi,
     pub waker: Option<Waker>,
+    pub logo_cache: Option<ImageCache>,
+    pub logo: Option<Image>,
     pub settings: Settings,
     pub cpu_field: TextEdit,
     pub gpu_field: TextEdit,
@@ -125,6 +127,8 @@ fn init() -> State {
         search: TextEdit::new(""),
         steam: steam_ui::SteamUi::default(),
         waker: None,
+        logo_cache: None,
+        logo: None,
         cpu_field: TextEdit::new(settings.cpu.as_deref().unwrap_or("")),
         gpu_field: TextEdit::new(settings.gpu.as_deref().unwrap_or("")),
         settings,
@@ -137,6 +141,9 @@ fn init() -> State {
 }
 
 fn setup(s: &mut State, wake: Waker) {
+    let logo_cache = ImageCache::new(wake.clone());
+    s.logo = Some(logo_cache.load(include_bytes!("../../logo/logo.png").to_vec()));
+    s.logo_cache = Some(logo_cache);
     if s.demo {
         return;
     }
@@ -375,9 +382,15 @@ fn header(s: &State, p: &style::Pal, kit: &Kit, layer: &mut Vec<El>) -> El {
         .fill(p.card)
         .border(1.0, p.border)
         .child(
-            col().gap(0.0)
-                .child(text(t("گلوگاه", "Gologah")).font(H1).color(p.text))
-                .child(text(t("شناسایی گلوگاه سیستم و محدودیت بازی‌ها", "System bottlenecks & game limits")).font(SMALL).color(p.muted)),
+            row().gap(10.0).center_y()
+                .children(s.logo.as_ref().map(|logo| {
+                    el().key("logo").size(48.0, 48.0).pixels_fit(logo.pixels(), SurfaceFit::Fit)
+                }))
+                .child(
+                    col().gap(0.0)
+                        .child(text(t("گلوگاه", "Gologah")).font(H1).color(p.text))
+                        .child(text(t("شناسایی گلوگاه سیستم و محدودیت بازی‌ها", "System bottlenecks & game limits")).font(SMALL).color(p.muted)),
+                ),
         )
         .child(spacer())
         .child(
@@ -417,6 +430,7 @@ pub fn empty_note(p: &style::Pal, msg: &str) -> El {
 }
 
 fn main() {
+    let _ = rune::set_app_icon(include_bytes!("../../logo/logo.png").to_vec());
     rune::run(AppSpec::<State> {
         min_size: Some((820.0, 560.0)),
         scenes: demo::SCENES,

@@ -2,11 +2,11 @@
 name = "gologah"
 version = "1.0.0"
 edition = "2024"
-description = "Desktop app that finds system bottlenecks and shows each game's hardware limits (Persian/English)"
+description = "Desktop app that finds system bottlenecks and shows each game's hardware limits"
 license = "MIT"
 readme = "README.md"
 keywords = ["bottleneck", "hardware", "gaming", "steam"]
-categories = ["gui"]
+categories = ["games"]
 
 [lib]
 path = "src/lib.rs"

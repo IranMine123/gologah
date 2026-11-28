@@ -122,7 +122,7 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
     h.push_str("</div>");
 
     // Findings
-    let _ = write!(h, "<h2>{}</h2>", t("گلوگاه‌ها و هشدارها", "Bottlenecks & warnings"));
+    let _ = write!(h, "<h2>{}</h2>", t("گلوگاه‌ها و هشدارها", "Gologah & warnings"));
     for f in &r.analysis.findings {
         let _ = write!(
             h,
@@ -208,6 +208,7 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
     h
 }
 
+// Tests
 #[cfg(test)]
 mod tests {
     #[test]
