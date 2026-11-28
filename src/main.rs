@@ -1,4 +1,4 @@
-//! گلوگاه (gologah) — system bottleneck detector and game requirement checker.
+//! gologah — system bottleneck detector and game requirement checker.
 
 use gologah::{analyze, games, hw, i18n, monitor, report, steam, tf, ui};
 
@@ -13,7 +13,7 @@ use std::time::Duration;
 use ui::{bold, cyan, dim, gib, green, red, yellow};
 
 #[derive(Parser)]
-#[command(name = "gologah", version, about = "System bottleneck detector & game requirement checker / شناسایی گلوگاه سیستم و محدودیت بازی‌ها")]
+#[command(name = "gologah", version, about = "System bottleneck detector & game requirement checker")]
 struct Cli {
     /// Output language
     #[arg(long, value_enum, default_value = "fa", global = true)]
