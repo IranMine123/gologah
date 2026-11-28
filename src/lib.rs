@@ -1,6 +1,4 @@
-//! گلوگاه (gologah) core library: hardware detection, static and live
-//! bottleneck analysis, game requirement evaluation, Steam store lookups and
-//! the HTML report. The Rune desktop app lives in `src/app/`.
+//gologah core library: hardware detection, static and live bottleneck analysis, game requirement evaluation, Steam store lookups and the HTML report. The Rune desktop app lives in `src/app/`
 
 pub mod analyze;
 pub mod db;

@@ -1,8 +1,7 @@
-//! Steam search: a small state machine fed by background requests.
-//!
-//! Each request carries the sequence number current when it started; answers
-//! for an older number are dropped (latest wins), so typing a new query while
-//! a slow one is in flight can't show stale results.
+// Steam search: a small state machine fed by background requests.
+// Each request carries the sequence number current when it started; answers
+// for an older number are dropped (latest wins), so typing a new query while
+// a slow one is in flight can't show stale results.
 
 use gologah::games::Evaluation;
 use gologah::steam::{self, SearchHit, SteamGame};
@@ -12,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 pub enum Phase {
     Idle,
     Searching,
-    /// `hits` holds the list; nothing chosen yet.
+    // `hits` holds the list; nothing chosen yet.
     Results,
     Loading { appid: u32, name: String },
     Loaded,
@@ -70,14 +69,14 @@ impl SteamUi {
         spawn(self.tx.clone(), wake, move || Msg::Details { seq, result: steam::details(appid).map(Box::new).map_err(|e| e.to_string()) });
     }
 
-    /// Back from a loaded game to the result list.
+    // Back from a loaded game to the result list.
     pub fn back(&mut self) {
         self.seq += 1;
         self.phase = if self.hits.is_empty() { Phase::Idle } else { Phase::Results };
     }
 
-    /// Apply finished requests. Returns true when something visible changed;
-    /// `loaded` is true when a new game needs evaluating.
+    // Apply finished requests. Returns true when something visible changed;
+    // `loaded` is true when a new game needs evaluating.
     pub fn drain(&mut self) -> (bool, bool) {
         let (mut changed, mut loaded) = (false, false);
         while let Ok(msg) = self.rx.try_recv() {
@@ -113,7 +112,7 @@ impl SteamUi {
         (changed, loaded)
     }
 
-    /// Show a fixed result (snapshot scenes).
+    // Show a fixed result (snapshot scenes).
     pub fn show(&mut self, hits: Vec<SearchHit>, game: Option<SteamGame>) {
         self.hits = hits;
         self.phase = if game.is_some() { Phase::Loaded } else { Phase::Results };

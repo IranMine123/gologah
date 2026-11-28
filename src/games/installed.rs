@@ -1,4 +1,4 @@
-//! Discover games installed through Steam and the Epic Games Launcher.
+// Discover games installed through Steam and the Epic Games Launcher.
 
 use super::vdf;
 use serde::Serialize;
@@ -22,7 +22,7 @@ pub fn discover() -> Vec<InstalledGame> {
     games
 }
 
-// ---------------------------------------------------------------- Steam ----
+// Steam
 
 fn steam_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
@@ -92,7 +92,7 @@ fn steam_library_dirs() -> Vec<PathBuf> {
     libs
 }
 
-/// Runtimes and redistributables that show up as "apps" but are not games.
+// Runtimes and redistributables that show up as "apps" but are not games.
 fn is_steam_tool(name: &str) -> bool {
     let n = name.to_lowercase();
     ["proton", "steam linux runtime", "steamworks common", "redistributable", "steamvr", "dedicated server", "sdk"]
@@ -129,7 +129,7 @@ fn steam_games() -> Vec<InstalledGame> {
     out
 }
 
-// ----------------------------------------------------------------- Epic ----
+// Epic
 
 fn epic_games() -> Vec<InstalledGame> {
     let Some(pd) = std::env::var_os("ProgramData") else { return Vec::new() };

@@ -1,11 +1,9 @@
-//! Steam Store lookups: search games by name and turn their published PC
-//! requirements into a [`Game`] that can be evaluated against this system.
-//!
-//! Uses the public, key-less store endpoints:
-//! - `GET /api/storesearch/?term=…`  → matching titles
-//! - `GET /api/appdetails?appids=…`  → `pc_requirements.{minimum,recommended}` (HTML)
-//!
-//! Requests honour `HTTPS_PROXY` / `ALL_PROXY` from the environment.
+// Steam Store lookups: search games by name and turn their published PC
+// requirements into a [`Game`] that can be evaluated against this system.
+// Uses the public, key-less store endpoints:
+// - `GET /api/storesearch/?term=…`  → matching titles
+// - `GET /api/appdetails?appids=…`  → `pc_requirements.{minimum,recommended}` (HTML)
+// Requests honour `HTTPS_PROXY` / `ALL_PROXY` from the environment.
 
 use crate::db;
 use crate::games::{Game, ReqLevel};
@@ -23,10 +21,10 @@ pub struct SearchHit {
     pub tiny_image: String,
 }
 
-/// A requirement level as published, plus what we could and could not map.
+// A requirement level as published, plus what we could and could not map.
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct RawLevel {
-    /// `(label, value)` lines in published order, e.g. `("Processor", "Intel Core i5-8400")`.
+    // `(label, value)` lines in published order, e.g. `("Processor", "Intel Core i5-8400")`.
     pub lines: Vec<(String, String)>,
 }
 
@@ -50,7 +48,7 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// Search the store. English names keep requirement text parseable.
+// Search the store. English names keep requirement text parseable.
 pub fn search(term: &str) -> Result<Vec<SearchHit>> {
     #[derive(Deserialize)]
     struct Resp {
@@ -70,7 +68,7 @@ pub fn search(term: &str) -> Result<Vec<SearchHit>> {
     Ok(resp.items)
 }
 
-/// Fetch one app's details and parse its PC requirements.
+// Fetch one app's details and parse its PC requirements.
 pub fn details(appid: u32) -> Result<SteamGame> {
     let v: serde_json::Value = agent()
         .get(format!("{STORE}/api/appdetails"))
@@ -84,7 +82,7 @@ pub fn details(appid: u32) -> Result<SteamGame> {
     from_appdetails(appid, &v)
 }
 
-/// Parse an `appdetails` response (split out for testing).
+// Parse an `appdetails` response (split out for testing).
 pub fn from_appdetails(appid: u32, v: &serde_json::Value) -> Result<SteamGame> {
     let entry = &v[appid.to_string()];
     if entry["success"].as_bool() != Some(true) {
@@ -141,7 +139,7 @@ impl RawLevel {
     }
 }
 
-/// Turn Steam's requirement HTML into labelled lines.
+// Turn Steam's requirement HTML into labelled lines.
 pub fn parse_level(html: &str) -> RawLevel {
     let mut s = html.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").replace("</li>", "\n");
     // Strip remaining tags.
@@ -208,12 +206,12 @@ fn to_req(l: &RawLevel, unmatched: &mut Vec<String>) -> ReqLevel {
     }
 }
 
-/// First "N GB" / "N MB" size in a string, in GB.
+// First "N GB" / "N MB" size in a string, in GB.
 pub fn size_gb(s: &str) -> Option<f32> {
     sizes(s).into_iter().next()
 }
 
-/// Smallest plausible VRAM size mentioned for the GPU alternatives.
+// Smallest plausible VRAM size mentioned for the GPU alternatives.
 fn vram_in(s: &str) -> Option<f32> {
     sizes(s).into_iter().filter(|v| (0.25..=48.0).contains(v)).reduce(f32::min)
 }

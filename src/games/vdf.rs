@@ -1,5 +1,5 @@
-//! Tiny reader for Valve's KeyValues text format (libraryfolders.vdf, *.acf).
-//! We only need flat `"key" "value"` pairs, so nesting is ignored.
+// Tiny reader for Valve's KeyValues text format (libraryfolders.vdf, *.acf).
+// We only need flat `"key" "value"` pairs, so nesting is ignored.
 
 #[derive(Debug, PartialEq)]
 enum Tok {
@@ -48,7 +48,7 @@ fn tokenize(src: &str) -> Vec<Tok> {
     out
 }
 
-/// All `"key" "value"` pairs in document order (keys lower-cased).
+// All `"key" "value"` pairs in document order (keys lower-cased).
 pub fn pairs(src: &str) -> Vec<(String, String)> {
     let toks = tokenize(src);
     let mut out = Vec::new();
@@ -68,6 +68,7 @@ pub fn get<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
     pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
+// Tests
 #[cfg(test)]
 mod tests {
     use super::*;

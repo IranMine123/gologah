@@ -1,5 +1,4 @@
-//! Self-contained HTML report (renders Persian RTL correctly, unlike most
-//! terminals).
+// Self-contained HTML report (renders Persian RTL correctly, unlike most terminals)
 
 use crate::analyze::{Analysis, Severity};
 use crate::games::{Evaluation, Status, installed::InstalledGame};
@@ -12,7 +11,7 @@ use std::fmt::Write;
 const VAZIR_REGULAR: &[u8] = include_bytes!("../assets/fonts/Vazirmatn-Regular.ttf");
 const VAZIR_BOLD: &[u8] = include_bytes!("../assets/fonts/Vazirmatn-Bold.ttf");
 
-/// Standard base64 (RFC 4648) for embedding the font as a data: URI.
+// Standard base64 (RFC 4648) for embedding the font as a data: URI.
 fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
@@ -30,8 +29,8 @@ fn base64(data: &[u8]) -> String {
     out
 }
 
-/// `@font-face` rules carrying Vazirmatn inline, so the report renders the
-/// same on machines without the font installed.
+// `@font-face` rules carrying Vazirmatn inline, so the report renders the
+// same on machines without the font installed.
 fn font_faces() -> String {
     format!(
         "@font-face{{font-family:Vazirmatn;font-weight:400;font-display:swap;src:url(data:font/ttf;base64,{})format('truetype')}}\n\

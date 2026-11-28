@@ -1,4 +1,4 @@
-//! Embedded hardware performance tables and fuzzy name matching.
+// Embedded hardware performance tables and fuzzy name matching.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ struct RawDb {
     gpus: BTreeMap<String, u32>,
 }
 
-/// One table row with its pre-tokenized name.
+// One table row with its pre-tokenized name.
 struct Entry {
     key: String,
     tokens: Vec<String>,
@@ -24,14 +24,14 @@ pub struct HardwareDb {
     gpus: Vec<Entry>,
 }
 
-/// Result of a successful lookup.
+// Result of a successful lookup.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Matched {
     pub key: String,
     pub score: u32,
 }
 
-/// Reference "top-end" scores used to put CPU and GPU on a common 0–100 scale.
+// Reference "top-end" scores used to put CPU and GPU on a common 0–100 scale.
 pub const CPU_REF: f32 = 215.0; // Ryzen 7 9800X3D
 pub const GPU_REF: f32 = 36000.0; // RTX 4090
 
@@ -48,9 +48,9 @@ pub fn db() -> &'static HardwareDb {
     })
 }
 
-/// Lowercase, strip trademark noise, and split into tokens. Digit/letter
-/// boundaries are split too, so "RX 6600XT", "rx 6600 xt" and "i5-8400"
-/// / "i5 8400" all normalize identically.
+// Lowercase, strip trademark noise, and split into tokens. Digit/letter
+// boundaries are split too, so "RX 6600XT", "rx 6600 xt" and "i5-8400"
+// "i5 8400" all normalize identically.
 pub fn tokenize(name: &str) -> Vec<String> {
     let lowered = name
         .to_lowercase()
@@ -90,8 +90,8 @@ fn best_match(entries: &[Entry], name: &str) -> Option<Matched> {
         .map(|e| Matched { key: e.key.clone(), score: e.score })
 }
 
-/// Every table entry mentioned in `text`, left to right, taking the longest
-/// match at each position (so "GTX 1060 3GB / RX 580" yields both parts).
+// Every table entry mentioned in `text`, left to right, taking the longest
+// match at each position (so "GTX 1060 3GB / RX 580" yields both parts).
 fn scan(entries: &[Entry], text: &str) -> Vec<Matched> {
     let hay = tokenize(text);
     let mut out = Vec::new();
@@ -112,8 +112,8 @@ fn scan(entries: &[Entry], text: &str) -> Vec<Matched> {
     out
 }
 
-/// Rough score for Intel Core / AMD Ryzen desktop models missing from the
-/// table, from the generation and tier encoded in the model number.
+// Rough score for Intel Core / AMD Ryzen desktop models missing from the
+// table, from the generation and tier encoded in the model number.
 pub fn estimate_cpu(name: &str) -> Option<u32> {
     let toks = tokenize(name);
     for w in toks.windows(3) {
@@ -139,15 +139,15 @@ pub fn estimate_cpu(name: &str) -> Option<u32> {
 }
 
 impl HardwareDb {
-    /// All CPUs named in a free-text requirement line.
+    // All CPUs named in a free-text requirement line.
     pub fn scan_cpus(&self, text: &str) -> Vec<Matched> {
         scan(&self.cpus, text)
     }
-    /// All GPUs named in a free-text requirement line.
+    // All GPUs named in a free-text requirement line.
     pub fn scan_gpus(&self, text: &str) -> Vec<Matched> {
         scan(&self.gpus, text)
     }
-    /// Score for a requirement entry: exact key, fuzzy match, then estimate.
+    // Score for a requirement entry: exact key, fuzzy match, then estimate.
     pub fn cpu_score(&self, name: &str) -> Option<u32> {
         self.cpu_key(name).or_else(|| self.cpu(name).map(|m| m.score)).or_else(|| estimate_cpu(name))
     }
@@ -161,7 +161,7 @@ impl HardwareDb {
     pub fn gpu(&self, name: &str) -> Option<Matched> {
         best_match(&self.gpus, name)
     }
-    /// Exact-key lookup used for game requirement entries.
+    // Exact-key lookup used for game requirement entries.
     pub fn cpu_key(&self, key: &str) -> Option<u32> {
         self.cpus.iter().find(|e| e.key == key).map(|e| e.score)
     }
@@ -170,6 +170,7 @@ impl HardwareDb {
     }
 }
 
+// Tests
 #[cfg(test)]
 mod tests {
     use super::*;

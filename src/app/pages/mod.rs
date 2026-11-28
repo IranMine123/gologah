@@ -6,7 +6,7 @@ pub mod system;
 
 use rune::{El, ScrollSpec, col};
 
-/// Scrolling page body with the standard gutter.
+// Scrolling page body with the standard gutter.
 pub fn page(key: &'static str) -> El {
     col().key(key).w_full().padding(20.0).gap(14.0)
 }

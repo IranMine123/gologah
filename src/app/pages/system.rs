@@ -1,4 +1,4 @@
-//! "System" page: detected hardware, CPU/GPU indices and static findings.
+// "System" page: detected hardware, CPU/GPU indices and static findings.
 
 use super::{page, scroller};
 use crate::{Notice, State};
@@ -80,8 +80,8 @@ pub fn view(s: &State, sys: &SystemInfo, a: &Analysis, p: &Pal) -> El {
     )
 }
 
-/// Save everything on screen as one HTML file (opens in any browser, RTL,
-/// with Vazirmatn embedded).
+// Save everything on screen as one HTML file (opens in any browser, RTL,
+// with Vazirmatn embedded).
 fn report_card(s: &State, p: &Pal) -> El {
     let live = if s.history.len() >= 3 {
         tf!("نتیجه‌ی پایش زنده ({} ثانیه‌ی اخیر) هم در گزارش می‌آید.", "The live monitoring result (last {} s) is included.", s.history.len())

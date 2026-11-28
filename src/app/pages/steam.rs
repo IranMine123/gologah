@@ -1,5 +1,5 @@
-//! "Steam search" page: find any game on the Steam store and see how this
-//! system stacks up against its published requirements.
+// "Steam search" page: find any game on the Steam store and see how this
+// system stacks up against its published requirements.
 
 use super::games::evaluation_card;
 use super::{page, scroller};
@@ -118,7 +118,7 @@ fn loaded(s: &State, p: &Pal) -> El {
             }))
 }
 
-/// The publisher's own lines, shown verbatim (English, left-to-right).
+// The publisher's own lines, shown verbatim (English, left-to-right).
 fn raw_level(p: &Pal, title: &str, l: &RawLevel) -> El {
     card(p).grow(1.0).min_w(0.0)
         .child(text(title).font(SMALL_STRONG).color(p.muted))

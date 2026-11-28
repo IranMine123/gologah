@@ -1,4 +1,4 @@
-//! Game requirement database and per-game evaluation against this system.
+// Game requirement database and per-game evaluation against this system.
 
 pub mod installed;
 pub mod vdf;
@@ -41,8 +41,8 @@ struct GameFile {
     games: Vec<Game>,
 }
 
-/// Built-in games, optionally extended/overridden by a user JSON file of the
-/// same shape (entries with the same name replace built-ins).
+// Built-in games, optionally extended/overridden by a user JSON file of the
+// same shape (entries with the same name replace built-ins).
 pub fn load(extra: Option<&Path>) -> Result<Vec<Game>> {
     let mut games = serde_json::from_str::<GameFile>(GAMES_JSON).expect("embedded games.json is valid").games;
     if let Some(path) = extra {
@@ -70,7 +70,7 @@ pub fn find<'a>(games: &'a [Game], appid: Option<u32>, name: &str) -> Option<&'a
         })
 }
 
-// ------------------------------------------------------------ evaluation ---
+// evaluation
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Status {
@@ -100,7 +100,7 @@ pub struct Check {
     pub have: String,
     pub need_min: String,
     pub need_rec: String,
-    /// have / recommended (or / minimum when there is no recommended tier).
+    // have / recommended (or / minimum when there is no recommended tier).
     pub ratio: Option<f32>,
 }
 
@@ -110,12 +110,12 @@ pub struct Evaluation {
     pub checks: Vec<Check>,
     pub verdict: Status,
     pub preset: String,
-    /// Component that limits this game the most.
+    // Component that limits this game the most.
     pub limiting: Option<Component>,
     pub notes: Vec<String>,
 }
 
-/// The bar for a requirement level is the weakest of the listed alternatives.
+// The bar for a requirement level is the weakest of the listed alternatives.
 fn bar(keys: &[String], lookup: impl Fn(&str) -> Option<u32>) -> Option<u32> {
     keys.iter().filter_map(|k| lookup(k)).min()
 }
@@ -269,6 +269,7 @@ fn preset_for(checks: &[Check], verdict: Status) -> &'static str {
     }
 }
 
+// Tests
 #[cfg(test)]
 mod tests {
     use super::*;

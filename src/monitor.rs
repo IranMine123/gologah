@@ -1,5 +1,5 @@
-//! Live bottleneck detection: sample CPU / GPU / RAM / disk while a game is
-//! running and diagnose which resource saturates first.
+// Live bottleneck detection: sample CPU / GPU / RAM / disk while a game is
+// running and diagnose which resource saturates first.
 
 use crate::analyze::{Component, Severity};
 use crate::i18n::t;
@@ -37,8 +37,8 @@ pub struct Summary {
     pub diagnoses: Vec<Diagnosis>,
 }
 
-/// Samples live system load; call [`Sampler::sample`] at a steady interval
-/// (CPU usage is measured as a delta between calls).
+// Samples live system load; call [`Sampler::sample`] at a steady interval
+// (CPU usage is measured as a delta between calls).
 pub struct Sampler {
     sys: System,
     gpus: Option<Gpus>,
@@ -169,7 +169,7 @@ pub fn summarize(samples: &[Sample]) -> Summary {
     Summary { samples: samples.len(), diagnoses: diagnose(&avg, &p, swap_growth), avg, p95: p }
 }
 
-/// Turn averaged load into an ordered list of bottlenecks.
+// Turn averaged load into an ordered list of bottlenecks.
 pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosis> {
     use Component::*;
     use Severity::*;
@@ -232,7 +232,7 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
     out
 }
 
-/// Disk "busy" percentage. Only Linux exposes this cheaply (/proc/diskstats).
+// Disk "busy" percentage. Only Linux exposes this cheaply (/proc/diskstats).
 mod diskio {
     #[cfg(target_os = "linux")]
     pub struct DiskIo {

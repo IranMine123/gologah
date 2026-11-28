@@ -1,7 +1,6 @@
-//! Minimal bilingual (Persian / English) text selection.
-//!
-//! Every user-facing string in the app is written as a `(fa, en)` pair and
-//! chosen at runtime, so there is no lookup table to keep in sync.
+// Minimal bilingual (Persian / English) text selection.
+// Every user-facing string in the app is written as a `(fa, en)` pair and
+// chosen at runtime, so there is no lookup table to keep in sync.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,17 +20,17 @@ pub fn is_en() -> bool {
     ENGLISH.load(Ordering::Relaxed)
 }
 
-/// Pick the Persian or English variant of a static string.
+// Pick the Persian or English variant of a static string.
 pub fn t(fa: &'static str, en: &'static str) -> &'static str {
     if is_en() { en } else { fa }
 }
 
-/// Same as [`t`] but for owned/formatted strings.
+// Same as [`t`] but for owned/formatted strings.
 pub fn ts(fa: String, en: String) -> String {
     if is_en() { en } else { fa }
 }
 
-/// Format a value with `format!` in both languages and pick one.
+// Format a value with `format!` in both languages and pick one.
 #[macro_export]
 macro_rules! tf {
     ($fa:expr, $en:expr $(, $arg:expr)* $(,)?) => {
@@ -39,8 +38,8 @@ macro_rules! tf {
     };
 }
 
-/// Wrap a left-to-right fragment (a path, a model name) in Unicode
-/// directional isolates so it keeps its order inside Persian text.
+// Wrap a left-to-right fragment (a path, a model name) in Unicode
+// directional isolates so it keeps its order inside Persian text.
 pub fn ltr(s: &str) -> String {
     if is_en() { s.to_string() } else { format!("\u{2066}{s}\u{2069}") }
 }

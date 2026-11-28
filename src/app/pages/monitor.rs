@@ -1,4 +1,4 @@
-//! "Live monitor" page: rolling charts of load and the current diagnosis.
+// "Live monitor" page: rolling charts of load and the current diagnosis.
 
 use super::system::finding;
 use super::{page, scroller};
@@ -79,7 +79,7 @@ pub fn view(s: &State, p: &Pal) -> El {
     )
 }
 
-/// A card with the current value, a 0–100 chart and the 95th percentile.
+// A card with the current value, a 0–100 chart and the 95th percentile.
 fn metric(p: &Pal, label: &str, values: &[f32], warn: f32, crit: f32) -> El {
     let now = values.last().copied();
     let c = now.map(|v| p.load(v, warn, crit)).unwrap_or(p.muted);

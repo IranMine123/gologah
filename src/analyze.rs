@@ -1,5 +1,5 @@
-//! Static bottleneck analysis: what will hold this machine back, based on
-//! its parts alone (no load needed).
+// Static bottleneck analysis: what will hold this machine back, based on
+// its parts alone (no load needed).
 
 use crate::db::{CPU_REF, GPU_REF};
 use crate::hw::SystemInfo;
@@ -79,7 +79,7 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
         ));
     }
 
-    // --- CPU/GPU balance --------------------------------------------------
+    // CPU/GPU balance
     match (gpu, gpu_index) {
         (None, _) => out.push(f(
             Warn,
@@ -136,7 +136,7 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
             ));
         }
 
-    // --- VRAM ---------------------------------------------------------------
+    // VRAM
     if let Some(vram) = gpu.and_then(|g| if g.integrated { None } else { g.vram_bytes }) {
         let gb = crate::hw::gib(vram);
         let (sev, title) = if gb < 3.5 {
@@ -152,7 +152,7 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
             if sev >= Warn { t("کیفیت Textures را یک یا دو پله پایین بیاورید.", "Drop Texture quality by one or two steps.").into() } else { String::new() }));
     }
 
-    // --- CPU cores ------------------------------------------------------------
+    // CPU cores
     let cores = s.cpu.physical_cores;
     if cores < 4 {
         out.push(f(Critical, Cpu, tf!("پردازنده فقط {} هسته فیزیکی دارد.", "The CPU has only {} physical cores.", cores),
@@ -162,7 +162,7 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
             t("برنامه‌های پس‌زمینه (مرورگر، دیسکورد) را هنگام بازی ببندید.", "Close background apps (browser, Discord) while gaming.").into()));
     }
 
-    // --- RAM ------------------------------------------------------------------
+    // RAM
     let ram = s.ram_gb();
     let ram_r = ram.round();
     if ram < 7.5 {
@@ -179,7 +179,7 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
             t("با رم کم، نبودِ حافظه مجازی باعث کرش بازی می‌شود؛ آن را فعال کنید.", "With little RAM this causes crashes; enable it.").into()));
     }
 
-    // --- Storage --------------------------------------------------------------
+    // Storage
     for d in &s.disks {
         if d.kind == "HDD" {
             out.push(f(
@@ -204,8 +204,8 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
     Analysis { cpu_index, gpu_index, tier: tier_name(gpu_index, cpu_index).into(), findings: out }
 }
 
-/// Expected preset for current AAA games at 1080p, limited by the weaker of
-/// CPU and GPU.
+// Expected preset for current AAA games at 1080p, limited by the weaker of
+// CPU and GPU.
 fn tier_name(gpu_index: Option<f32>, cpu_index: f32) -> &'static str {
     let Some(gi) = gpu_index else { return t("نامشخص", "Unknown") };
     let eff = gi.min(cpu_index * 1.1);

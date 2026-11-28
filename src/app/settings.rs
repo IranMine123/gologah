@@ -1,9 +1,8 @@
-//! Preferences kept between runs: language, hardware overrides and an extra
-//! games file. Stored as JSON in the platform's config directory:
-//!
-//! - Windows: `%APPDATA%\gologah\settings.json`
-//! - macOS:   `~/Library/Application Support/gologah/settings.json`
-//! - Linux:   `$XDG_CONFIG_HOME/gologah/settings.json` (default `~/.config`)
+// Preferences kept between runs: language, hardware overrides and an extra
+// games file. Stored as JSON in the platform's config directory:
+// - Windows: `%APPDATA%\gologah\settings.json`
+// - macOS:   `~/Library/Application Support/gologah/settings.json`
+// - Linux:   `$XDG_CONFIG_HOME/gologah/settings.json` (default `~/.config`)
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -41,7 +40,7 @@ pub fn path() -> Option<PathBuf> {
     config_dir().map(|d| d.join("gologah").join("settings.json"))
 }
 
-/// Saved settings, or defaults when there are none (or they can't be read).
+// Saved settings, or defaults when there are none (or they can't be read).
 pub fn load() -> Settings {
     path()
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -49,7 +48,7 @@ pub fn load() -> Settings {
         .unwrap_or_default()
 }
 
-/// Write atomically (temp file + rename) so a crash can't leave half a file.
+// Write atomically (temp file + rename) so a crash can't leave half a file.
 pub fn save(s: &Settings) -> std::io::Result<()> {
     let Some(p) = path() else { return Ok(()) };
     if let Some(dir) = p.parent() {
@@ -60,7 +59,7 @@ pub fn save(s: &Settings) -> std::io::Result<()> {
     std::fs::rename(tmp, p)
 }
 
-/// Open a file with the system's default app (the report in a browser).
+// Open a file with the system's default app (the report in a browser).
 pub fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     let program = if cfg!(windows) {
         "explorer"
@@ -72,6 +71,7 @@ pub fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     std::process::Command::new(program).arg(path).spawn().map(drop)
 }
 
+// Tests
 #[cfg(test)]
 mod tests {
     use super::Settings;

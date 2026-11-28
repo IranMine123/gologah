@@ -1,5 +1,5 @@
-//! Shared look: palette, type scale and small building blocks (cards, pills,
-//! bars, sparklines).
+// Shared look: palette, type scale and small building blocks (cards, pills,
+// bars, sparklines).
 
 use gologah::analyze::Severity;
 use gologah::games::Status;
@@ -13,7 +13,7 @@ pub const SMALL: TextStyle = TextStyle::new(12.0, 400.0);
 pub const SMALL_STRONG: TextStyle = TextStyle::new(12.0, 600.0);
 pub const NUMBER: TextStyle = TextStyle::new(28.0, 700.0);
 
-/// Colours for one appearance.
+// Colours for one appearance.
 #[derive(Clone, Copy)]
 pub struct Pal {
     pub bg: Color,
@@ -68,7 +68,7 @@ impl Pal {
         }
     }
 
-    /// Green below `warn`, amber up to `crit`, red above.
+    // Green below `warn`, amber up to `crit`, red above.
     pub fn load(&self, pct: f32, warn: f32, crit: f32) -> Color {
         if pct >= crit {
             self.crit
@@ -84,7 +84,7 @@ pub fn card(p: &Pal) -> El {
     col().padding(16.0).gap(8.0).radius(12.0).fill(p.card).border(1.0, p.border)
 }
 
-/// A rounded tag with a coloured outline and tinted fill.
+// A rounded tag with a coloured outline and tinted fill.
 pub fn pill(label: &str, c: Color) -> El {
     el().px(9.0)
         .py(2.0)
@@ -94,7 +94,7 @@ pub fn pill(label: &str, c: Color) -> El {
         .child(text(label).font(SMALL_STRONG).color(c))
 }
 
-/// A horizontal meter filled to `pct` (0–100).
+// A horizontal meter filled to `pct` (0–100).
 pub fn meter(p: &Pal, pct: f32, color: Color) -> El {
     let frac = (pct / 100.0).clamp(0.0, 1.0);
     row().w_full()
@@ -104,7 +104,7 @@ pub fn meter(p: &Pal, pct: f32, color: Color) -> El {
         .child(el().h(6.0).w_frac(frac.max(0.001)).radius(3.0).fill(color))
 }
 
-/// A 0–100 sparkline over `values`, oldest first.
+// A 0–100 sparkline over `values`, oldest first.
 pub fn sparkline(values: &[f32], color: Color, w: f32, h: f32) -> El {
     let n = values.len();
     let mut shape = Shape::new();
@@ -131,7 +131,7 @@ pub fn label_value(p: &Pal, label: &str, value: String) -> El {
         .child(text(value).font(SMALL_STRONG).color(p.text).dir(rune::Direction::Auto))
 }
 
-/// Push button; the caller attaches `on_press` / `on_press_tx`.
+// Push button; the caller attaches `on_press` / `on_press_tx`.
 pub fn button(p: &Pal, key: &'static str, label: &str, primary: bool) -> El {
     el().key(key)
         .role("button")
@@ -146,7 +146,7 @@ pub fn button(p: &Pal, key: &'static str, label: &str, primary: bool) -> El {
         .child(text(label).font(SMALL_STRONG).color(if primary { p.bg } else { p.text }))
 }
 
-/// Coloured side-bar message (errors, confirmations).
+// Coloured side-bar message (errors, confirmations).
 pub fn banner(p: &Pal, color: Color, title: &str, body: &str) -> El {
     row().w_full()
         .radius(10.0)

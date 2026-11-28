@@ -1,4 +1,4 @@
-//! gologah — system bottleneck detector and game requirement checker.
+// gologah — system bottleneck detector and game requirement checker
 
 use gologah::{analyze, games, hw, i18n, monitor, report, steam, tf, ui};
 
@@ -15,16 +15,16 @@ use ui::{bold, cyan, dim, gib, green, red, yellow};
 #[derive(Parser)]
 #[command(name = "gologah", version, about = "System bottleneck detector & game requirement checker")]
 struct Cli {
-    /// Output language
+    // Output language
     #[arg(long, value_enum, default_value = "fa", global = true)]
     lang: Lang,
-    /// Disable colored output
+    // Disable colored output
     #[arg(long, global = true)]
     no_color: bool,
-    /// Override detected CPU model, e.g. "i5-12400"
+    // Override detected CPU model, e.g. "i5-12400"
     #[arg(long, global = true)]
     cpu: Option<String>,
-    /// Override detected GPU model, e.g. "RTX 3060"
+    // Override detected GPU model, e.g. "RTX 3060"
     #[arg(long, global = true)]
     gpu: Option<String>,
     #[command(subcommand)]
@@ -33,57 +33,57 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Detect hardware and static bottlenecks (default)
+    // Detect hardware and static bottlenecks (default)
     Scan {
         #[arg(long)]
         json: bool,
     },
-    /// Sample live load (run while playing) and diagnose the bottleneck
+    // Sample live load (run while playing) and diagnose the bottleneck
     Monitor {
-        /// Duration in seconds
+        // Duration in seconds
         #[arg(short, long, default_value_t = 30)]
         duration: u64,
-        /// Sampling interval in milliseconds
+        // Sampling interval in milliseconds
         #[arg(short, long, default_value_t = 1000)]
         interval: u64,
         #[arg(long)]
         json: bool,
     },
-    /// Compare installed games (Steam/Epic) and the built-in database with this system
+    // Compare installed games (Steam/Epic) and the built-in database with this system
     Games {
-        /// Show every game in the database, not only installed ones
+        // Show every game in the database, not only installed ones
         #[arg(short, long)]
         all: bool,
-        /// Filter games by name
+        // Filter games by name
         #[arg(short, long)]
         search: Option<String>,
-        /// Extra game requirement database (JSON, same format as data/games.json)
+        // Extra game requirement database (JSON, same format as data/games.json)
         #[arg(long)]
         db: Option<PathBuf>,
-        /// Show the full requirement breakdown for each game
+        // Show the full requirement breakdown for each game
         #[arg(short, long)]
         verbose: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Search the Steam store and check any game's requirements against this system
+    // Search the Steam store and check any game's requirements against this system
     Steam {
-        /// Game name to search for
+        // Game name to search for
         query: Option<String>,
-        /// Look up a Steam app id directly instead of searching
+        // Look up a Steam app id directly instead of searching
         #[arg(long)]
         appid: Option<u32>,
-        /// Which search result to check (1 = first)
+        // Which search result to check (1 = first)
         #[arg(short, long, default_value_t = 1)]
         pick: usize,
         #[arg(long)]
         json: bool,
     },
-    /// Write a full HTML report
+    // Write a full HTML report
     Report {
         #[arg(short, long, default_value = "gologah-report.html")]
         output: PathBuf,
-        /// Also run live monitoring for N seconds and include it
+        // Also run live monitoring for N seconds and include it
         #[arg(long)]
         monitor: Option<u64>,
         #[arg(long)]
@@ -194,8 +194,8 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// Evaluate installed games (and optionally the whole DB). Installed games
-/// come first; returns installed titles that have no requirement data too.
+// Evaluate installed games (and optionally the whole DB). Installed games
+// come first; returns installed titles that have no requirement data too
 fn collect_games<'a>(
     sys: &SystemInfo,
     list: &[games::Game],
@@ -224,7 +224,7 @@ fn collect_games<'a>(
     (evals, unknown)
 }
 
-// ------------------------------------------------------------ printing -----
+// printing
 
 fn sev_icon(s: Severity) -> String {
     match s {

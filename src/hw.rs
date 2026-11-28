@@ -1,4 +1,4 @@
-//! Static hardware detection (what the machine *is*).
+// Static hardware detection (what the machine *is*).
 
 use crate::db::{self, Matched};
 use serde::Serialize;
@@ -46,12 +46,12 @@ pub struct SystemInfo {
     pub disks: Vec<DiskInfo>,
 }
 
-/// Bytes → GiB.
+// Bytes → GiB.
 pub fn gib(bytes: u64) -> f64 {
     bytes as f64 / 1024f64.powi(3)
 }
 
-/// User-supplied overrides for when auto-detection guesses wrong.
+// User-supplied overrides for when auto-detection guesses wrong.
 #[derive(Clone, Debug, Default)]
 pub struct Overrides {
     pub cpu: Option<String>,
@@ -59,8 +59,8 @@ pub struct Overrides {
 }
 
 impl SystemInfo {
-    /// The GPU games will most likely run on: best known score, preferring
-    /// discrete adapters, then largest VRAM.
+    // The GPU games will most likely run on: best known score, preferring
+    // discrete adapters, then largest VRAM.
     pub fn primary_gpu(&self) -> Option<&GpuInfo> {
         self.gpus.iter().max_by_key(|g| (g.score.unwrap_or(0), !g.integrated, g.vram_bytes.unwrap_or(0)))
     }
@@ -126,8 +126,8 @@ fn detect_cpu(sys: &System, ov: &Overrides) -> CpuInfo {
     }
 }
 
-/// Very rough fallback for CPUs missing from the table: clock speed with a
-/// core-count factor (games scale well up to ~6–8 cores).
+// Very rough fallback for CPUs missing from the table: clock speed with a
+// core-count factor (games scale well up to ~6–8 cores).
 fn estimate_cpu_score(ghz: f32, cores: usize) -> u32 {
     let ghz = if ghz > 0.5 { ghz } else { 3.0 };
     let core_factor = (cores.min(8) as f32 / 6.0).clamp(0.4, 1.2);
@@ -214,14 +214,14 @@ fn detect_disks() -> Vec<DiskInfo> {
             }
         })
         .collect();
-    // De-duplicate bind mounts / subvolumes of the same device.
+    / De-duplicate bind mounts / subvolumes of the same device.
     out.sort_by(|a, b| b.is_system.cmp(&a.is_system).then(a.mount.len().cmp(&b.mount.len())));
     let mut seen = std::collections::HashSet::new();
     out.retain(|d| seen.insert((d.name.clone(), d.total_bytes)));
     out
 }
 
-/// Skip network, virtual and container filesystems that are not real drives.
+// Skip network, virtual and container filesystems that are not real drives.
 fn is_local_fs(fs: &str) -> bool {
     let fs = fs.to_lowercase();
     !["fuse", "nfs", "cifs", "smb", "9p", "overlay", "tmpfs", "squashfs", "virtiofs", "afs"]

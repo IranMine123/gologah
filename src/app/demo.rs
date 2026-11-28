@@ -1,5 +1,5 @@
-//! Fixed-data scenes for headless snapshots (`--snap out.png --scene NAME`)
-//! and the README screenshots. Real runs never use them.
+// Fixed-data scenes for headless snapshots (`--snap out.png --scene NAME`)
+// and the README screenshots. Real runs never use them.
 
 use crate::{GameFilter, HISTORY, State, Tab, recompute};
 use gologah::hw::{CpuInfo, DiskInfo, GpuInfo, SystemInfo};
@@ -41,8 +41,8 @@ pub const SCENES: &[Scene] = &[
     }),
 ];
 
-/// Steam tab with a loaded result, built from a Steam-shaped payload so the
-/// snapshot exercises the same parser as a live request.
+// Steam tab with a loaded result, built from a Steam-shaped payload so the
+// snapshot exercises the same parser as a live request.
 fn steam(s: &mut State, english: bool) {
     fill(s, Tab::Steam, english);
     s.search = rune::TextEdit::new("elden ring");

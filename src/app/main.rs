@@ -1,12 +1,10 @@
+// Release builds on Windows use the GUI subsystem, so no console window
+// opens next to the app.
+// Two background threads feed the UI: one runs the (slow-ish) hardware scan
+// and game discovery once, the other samples live load every second. Both
+// hand results over a channel and wake the window; `poll` drains them.
+
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-//! گلوگاه — desktop app built on Rune.
-//!
-//! Release builds on Windows use the GUI subsystem, so no console window
-//! opens next to the app.
-//!
-//! Two background threads feed the UI: one runs the (slow-ish) hardware scan
-//! and game discovery once, the other samples live load every second. Both
-//! hand results over a channel and wake the window; `poll` drains them.
 
 mod demo;
 mod pages;
@@ -36,9 +34,9 @@ const FONTS: &[&[u8]] = &[
     include_bytes!("../../assets/fonts/Vazirmatn-Bold.ttf"),
 ];
 
-/// Samples kept for the charts (one per second).
+// Samples kept for the charts (one per second).
 pub const HISTORY: usize = 90;
-/// Samples the live diagnosis looks at.
+// Samples the live diagnosis looks at.
 pub const DIAG_WINDOW: usize = 30;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,11 +63,11 @@ pub struct Scan {
     sys: SystemInfo,
     db: Vec<Game>,
     installed: Vec<InstalledGame>,
-    /// The extra games file couldn't be read; the built-in list is used.
+    // The extra games file couldn't be read; the built-in list is used.
     db_error: Option<String>,
 }
 
-/// One-line message under the header (report saved, settings error, …).
+// One-line message under the header (report saved, settings error, …).
 pub struct Notice {
     pub ok: bool,
     pub text: String,
@@ -90,7 +88,7 @@ pub struct State {
     pub unknown_installed: Vec<InstalledGame>,
     pub history: VecDeque<Sample>,
     pub diagnoses: Vec<Diagnosis>,
-    /// Snapshot scenes fill fixed data and keep the worker threads off.
+    // Snapshot scenes fill fixed data and keep the worker threads off.
     pub demo: bool,
     pub lang_open: bool,
     pub search: TextEdit,

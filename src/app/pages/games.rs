@@ -1,4 +1,4 @@
-//! "Games" page: installed (and database) games against this system.
+// "Games" page: installed (and database) games against this system.
 
 use super::{page, scroller};
 use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, card, pill};
@@ -94,8 +94,8 @@ fn game_card(s: &State, r: &GameRow, p: &Pal) -> El {
         })
 }
 
-/// One game's verdict, per-part status chips and, when `open`, the
-/// requirement table and notes.
+// One game's verdict, per-part status chips and, when `open`, the
+// requirement table and notes.
 pub fn evaluation_card(e: &Evaluation, installed: Option<&InstalledGame>, open: bool, p: &Pal) -> El {
     let mut title = row().w_full().gap(10.0).center_y()
         .child(text(&e.game).font(BODY_STRONG).color(p.text).dir(Direction::Auto));

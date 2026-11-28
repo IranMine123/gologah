@@ -1,5 +1,5 @@
-//! "Settings" page: hardware overrides, an extra games file and app info.
-//! Everything here is saved between runs (see `settings.rs`).
+// "Settings" page: hardware overrides, an extra games file and app info.
+// Everything here is saved between runs (see `settings.rs`).
 
 use super::{page, scroller};
 use crate::style::{BODY, H2, Pal, SMALL, SMALL_STRONG, banner, button, card};
