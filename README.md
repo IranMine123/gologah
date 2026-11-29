@@ -15,6 +15,12 @@
   <img alt="UI" src="https://img.shields.io/badge/UI-Rune-6c5ce7">
 </p>
 
+<div align="center">
+   <a href="https://www.producthunt.com/products/gologah?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-gologah" target="_blank" rel="noopener noreferrer">
+     <img alt="Gologah - monitoring-game, monitoring-hardware | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1335109&amp;theme=light&amp;t=1795956831933">
+   </a>
+</div>
+
 ---
 
 **Gologah** (Persian for *bottleneck*) is an open-source desktop app written in Rust with the [Rune](https://github.com/anomalyco/rune) UI. It detects your hardware, tells you which part is holding the rest back, and shows where your system stands for each game: below minimum, minimum, recommended, or above.
