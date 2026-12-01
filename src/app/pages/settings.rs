@@ -12,8 +12,32 @@ use rune_kit::{Kit, TextField};
 pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
     scroller(
         "settings-scroll",
-        page("settings-page").child(hardware(s, p, kit)).child(games_file(s, p)).child(about(p)),
+        page("settings-page").child(hardware(s, p, kit)).child(games_file(s, p)).child(monitor_retention(s, p)).child(about(p)),
     )
+}
+
+fn monitor_retention(s: &State, p: &Pal) -> El {
+    let choices = [
+        (30, t("۳۰ روز", "30 days")),
+        (90, t("۹۰ روز", "90 days")),
+        (365, t("۳۶۵ روز", "365 days")),
+        (0, t("همیشه", "Forever")),
+    ];
+    let controls = row().w_full().gap(8.0).children(choices.into_iter().map(|(days, label)| {
+        button(
+            p,
+            match days { 30 => "retention-30", 90 => "retention-90", 365 => "retention-365", _ => "retention-forever" },
+            label,
+            s.settings.monitor_retention_days == days,
+        ).on_press(move |s: &mut State| crate::set_monitor_retention(s, days))
+    }));
+    card(p).w_full()
+        .child(title(
+            p,
+            t("نگهداری تاریخچه‌ی پایش", "Monitor history retention"),
+            t("نشست‌های قدیمی هنگام اجرای برنامه پاک می‌شوند. نشست فعال حذف نمی‌شود.", "Old sessions are deleted when the app starts. Active sessions are kept."),
+        ))
+        .child(controls)
 }
 
 fn title(p: &Pal, title: &str, hint: &str) -> El {

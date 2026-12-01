@@ -4,7 +4,7 @@ use crate::analyze::{Analysis, Severity};
 use crate::games::{Evaluation, Status, installed::InstalledGame};
 use crate::hw::SystemInfo;
 use crate::i18n::{is_en, t};
-use crate::monitor::Summary;
+use crate::monitor::{Sample, Summary};
 use crate::hw::gib;
 use std::fmt::Write;
 
@@ -68,6 +68,7 @@ pub struct ReportInput<'a> {
     pub evaluations: &'a [(Evaluation, Option<&'a InstalledGame>)],
     pub unknown_installed: &'a [&'a InstalledGame],
     pub monitor: Option<&'a Summary>,
+    pub monitor_samples: &'a [Sample],
 }
 
 pub fn render(r: &ReportInput) -> String {
@@ -136,6 +137,9 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
 
     if let Some(m) = r.monitor {
         let _ = write!(h, "<h2>{} <span class=\"mut\">({} {})</span></h2>", t("نتیجه پایش زنده", "Live monitoring result"), m.samples, t("نمونه", "samples"));
+        if r.monitor_samples.len() > 1 {
+            h.push_str(&monitor_chart(r.monitor_samples));
+        }
         for d in &m.diagnoses {
             let _ = write!(
                 h,
@@ -208,9 +212,29 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
     h
 }
 
+fn monitor_chart(samples: &[Sample]) -> String {
+    let polyline = |value: &dyn Fn(&Sample) -> Option<f32>| {
+        samples.iter().enumerate().filter_map(|(index, sample)| {
+            let value = value(sample)?;
+            let x = index as f32 * 900.0 / (samples.len() - 1) as f32 + 20.0;
+            let y = 180.0 - value.clamp(0.0, 100.0) * 1.5;
+            Some(format!("{x:.1},{y:.1}"))
+        }).collect::<Vec<_>>().join(" ")
+    };
+    let cpu = polyline(&|sample| Some(sample.cpu_total));
+    let gpu = polyline(&|sample| sample.gpu_util);
+    let ram = polyline(&|sample| Some(sample.ram_pct));
+    format!(
+        "<div class=\"card\"><svg viewBox=\"0 0 940 200\" role=\"img\" aria-label=\"{}\" style=\"width:100%;height:auto\"><polyline points=\"{cpu}\" fill=\"none\" stroke=\"#2b6cb0\" stroke-width=\"3\"/><polyline points=\"{gpu}\" fill=\"none\" stroke=\"#805ad5\" stroke-width=\"3\"/><polyline points=\"{ram}\" fill=\"none\" stroke=\"#1f8a4c\" stroke-width=\"3\"/></svg><div class=\"mut\">CPU · GPU · RAM</div></div>",
+        t("نمودار تاریخی مصرف قطعات", "Historical component utilization chart")
+    )
+}
+
 // Tests
 #[cfg(test)]
 mod tests {
+    use crate::monitor::Sample;
+
     #[test]
     fn base64_matches_rfc4648() {
         assert_eq!(super::base64(b""), "");
@@ -218,5 +242,18 @@ mod tests {
         assert_eq!(super::base64(b"fo"), "Zm8=");
         assert_eq!(super::base64(b"foo"), "Zm9v");
         assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn monitor_chart_contains_cpu_gpu_and_ram_series() {
+        let samples = [
+            Sample { cpu_total: 20.0, gpu_util: Some(40.0), ram_pct: 60.0, ..Default::default() },
+            Sample { cpu_total: 80.0, gpu_util: Some(90.0), ram_pct: 70.0, ..Default::default() },
+        ];
+        let chart = super::monitor_chart(&samples);
+        assert!(chart.contains("stroke=\"#2b6cb0\""));
+        assert!(chart.contains("stroke=\"#805ad5\""));
+        assert!(chart.contains("stroke=\"#1f8a4c\""));
+        assert!(chart.contains("aria-label="));
     }
 }
