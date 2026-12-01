@@ -12,8 +12,88 @@ use rune_kit::{Kit, TextField};
 pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
     scroller(
         "settings-scroll",
-        page("settings-page").child(hardware(s, p, kit)).child(games_file(s, p)).child(monitor_retention(s, p)).child(about(p)),
+        page("settings-page").child(hardware(s, p, kit)).child(games_file(s, p)).child(fps_profile(s, p))
+            .child(benchmark_data(s, p)).child(monitor_retention(s, p)).child(about(p)),
     )
+}
+
+fn fps_profile(s: &State, p: &Pal) -> El {
+    let resolutions = [(1920, 1080, "1080p"), (2560, 1440, "1440p"), (3840, 2160, "4K")];
+    let resolution_controls = row().w_full().gap(8.0).flex_wrap().children(resolutions.into_iter().map(|(width, height, label)| {
+        button(p, match width { 1920 => "fps-1080p", 2560 => "fps-1440p", _ => "fps-4k" }, label,
+            s.settings.resolution_width == width && s.settings.resolution_height == height)
+            .on_press(move |s: &mut State| crate::set_fps_resolution(s, width, height))
+    }));
+    let presets = ["Low", "Medium", "High", "Ultra"];
+    let preset_controls = row().w_full().gap(8.0).flex_wrap().children(presets.into_iter().map(|preset| {
+        button(p, match preset { "Low" => "fps-low", "Medium" => "fps-medium", "High" => "fps-high", _ => "fps-ultra" }, preset,
+            s.settings.quality_preset == preset)
+            .on_press(move |s: &mut State| crate::set_fps_quality(s, preset))
+    }));
+    let upscalers = [("Off", "Native"), ("DLSS", "Quality"), ("FSR", "Quality"), ("XeSS", "Quality")];
+    let upscaler_controls = row().w_full().gap(8.0).flex_wrap().children(upscalers.into_iter().map(|(upscaler, mode)| {
+        button(p, match upscaler { "Off" => "upscaler-off", "DLSS" => "upscaler-dlss", "FSR" => "upscaler-fsr", _ => "upscaler-xess" }, upscaler,
+            s.settings.upscaler == upscaler)
+            .on_press(move |s: &mut State| crate::set_fps_upscaler(s, upscaler, mode))
+    }));
+    let modes = ["Quality", "Balanced", "Performance"];
+    let active_upscaler = match s.settings.upscaler.as_str() {
+        "FSR" => "FSR",
+        "XeSS" => "XeSS",
+        "Off" => "DLSS",
+        _ => "DLSS",
+    };
+    let mode_controls = row().w_full().gap(8.0).flex_wrap().children(modes.into_iter().map(|mode| {
+        button(p, match mode { "Quality" => "upscale-quality", "Balanced" => "upscale-balanced", _ => "upscale-performance" }, mode,
+            s.settings.upscaler_mode == mode)
+            .on_press(move |s: &mut State| crate::set_fps_upscaler(s, active_upscaler, mode))
+    }));
+    card(p).w_full()
+        .child(title(p, t("پروفایل برآورد FPS", "FPS estimate profile"),
+            t("تنظیمات اینجا برای تطبیق دقیق با بنچمارک‌ها استفاده می‌شود.", "These settings must match imported benchmark observations exactly.")))
+        .child(text(t("رزولوشن", "Resolution")).font(SMALL_STRONG).color(p.muted))
+        .child(resolution_controls)
+        .child(text(t("کیفیت", "Quality preset")).font(SMALL_STRONG).color(p.muted))
+        .child(preset_controls)
+        .child(text(t("فناوری افزایش وضوح", "Upscaler")).font(SMALL_STRONG).color(p.muted))
+        .child(upscaler_controls)
+        .child(text(t("حالت ارتقای وضوح", "Upscaler mode")).font(SMALL_STRONG).color(p.muted))
+        .child(mode_controls)
+}
+
+fn benchmark_data(s: &State, p: &Pal) -> El {
+    let scores = s.storage.as_ref().and_then(|storage| storage.component_benchmark_scores().ok()).unwrap_or_default();
+    let controls = row().w_full().gap(8.0)
+        .child(button(p, "benchmark-import", t("واردکردن بنچمارک JSON…", "Import benchmark JSON…"), true).on_press_tx(|_: &mut State, tx: &mut Tx| {
+            let options = FileDialogOptions { title: t("بسته‌ی بنچمارک", "Benchmark bundle").into(), ..Default::default() }.filter("JSON", &["json"]);
+            tx.open_file(options, |s: &mut State, result, _| match result {
+                Ok(Some(path)) => crate::import_benchmarks_file(s, &path),
+                Ok(None) => {},
+                Err(e) => s.notice = Some(crate::Notice { ok: false, text: e.to_string(), open: None }),
+            });
+        }))
+        .child(button(p, "benchmark-export", t("خروجی‌گرفتن…", "Export…"), false).on_press_tx(|_: &mut State, tx: &mut Tx| {
+            let options = FileDialogOptions { title: t("خروجی بنچمارک", "Export benchmarks").into(), file_name: Some("gologah-benchmarks.json".into()), ..Default::default() }.filter("JSON", &["json"]);
+            tx.save_file(options, |s: &mut State, result, _| match result {
+                Ok(Some(path)) => crate::export_benchmarks_file(s, &path),
+                Ok(None) => {},
+                Err(e) => s.notice = Some(crate::Notice { ok: false, text: e.to_string(), open: None }),
+            });
+        }));
+    let score_list = col().w_full().gap(4.0)
+        .child(text(tf!("{} امتیاز CPU/GPU ذخیره شده", "{} CPU/GPU score records", scores.len())).font(SMALL_STRONG).color(p.text))
+        .children(scores.iter().take(10).map(|score| {
+            row().w_full().gap(8.0)
+                .child(text(format!("{} · {} · {}", score.component.to_uppercase(), score.model, score.benchmark_name))
+                    .font(SMALL).color(p.text).grow(1.0).min_w(0.0).dir(Direction::Ltr))
+                .child(text(format!("{} {}", score.score, score.unit)).font(SMALL_STRONG).color(p.accent).dir(Direction::Ltr))
+                .child(text(format!("{} · {}", score.source_name, score.captured_at)).font(SMALL).color(p.muted).dir(Direction::Ltr))
+        }));
+    card(p).w_full()
+        .child(title(p, t("داده‌ی بنچمارک", "Benchmark data"),
+            t("بنچمارک‌های دارای منبع را وارد کنید. داده‌ها فقط روی این دستگاه ذخیره می‌شوند و می‌توان آن‌ها را به‌صورت بسته‌ی JSON جابه‌جا کرد.", "Import sourced benchmarks. Data stays on this device and can be moved in a JSON bundle.")))
+        .child(controls)
+        .child(score_list)
 }
 
 fn monitor_retention(s: &State, p: &Pal) -> El {

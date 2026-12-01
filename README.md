@@ -203,6 +203,51 @@ Create a JSON file with the same structure as [`data/games.json`](data/games.jso
 - Part names must exist in [`data/hardware.json`](data/hardware.json). Unknown parts show as *Unknown*.
 - For games that aren't listed, the **Steam search** page is usually quicker.
 
+## Benchmark bundles
+
+The Settings page imports and exports version 1 JSON benchmark bundles. Game observations include the game, CPU, GPU, resolution, quality preset, upscaler and mode, measured low/average/maximum FPS, an RFC 3339 capture date, and a source name. Component scores use the `component_scores` array with `component` set to `cpu` or `gpu`, model, benchmark name, score, unit, date, and source. Source URLs, driver version, and notes are optional. Duplicate observations are ignored. FPS estimates use only records that match the selected game, hardware, and settings. The confidence score reflects sample count, source links, source diversity, and data recency.
+
+```json
+{
+  "version": 1,
+  "observations": [
+    {
+      "game_id": "cyberpunk2077",
+      "game_name": "Cyberpunk 2077",
+      "cpu_model": "i5-12400f",
+      "gpu_model": "rtx 3060",
+      "resolution_width": 1920,
+      "resolution_height": 1080,
+      "preset": "High",
+      "upscaler": "DLSS",
+      "upscaler_mode": "Quality",
+      "fps_low": 54.0,
+      "fps_average": 72.0,
+      "fps_max": 88.0,
+      "captured_at": "2026-11-20T12:00:00Z",
+      "source_name": "Benchmark source",
+      "source_url": "https://example.com/benchmark",
+      "driver_version": "driver version"
+    }
+  ],
+  "component_scores": [
+    {
+      "component": "gpu",
+      "model": "rtx 3060",
+      "benchmark_name": "Example benchmark suite",
+      "score": 1234.0,
+      "unit": "points",
+      "captured_at": "2026-11-20T12:00:00Z",
+      "source_name": "Benchmark source",
+      "source_url": "https://example.com/benchmark",
+      "notes": "Test configuration"
+    }
+  ]
+}
+```
+
+The values above show the bundle format only. Import measurements from a real test and keep its original source information.
+
 ## How it works
 
 - **Part scores:** every CPU and GPU has a relative score in [`data/hardware.json`](data/hardware.json). Intel Core and AMD Ryzen CPUs that aren't listed are estimated from their generation and tier. Scores are for relative comparison and are not benchmarks.

@@ -401,6 +401,58 @@ pub fn set_monitor_retention(s: &mut State, days: u16) {
     }
 }
 
+pub fn set_fps_resolution(s: &mut State, width: u32, height: u32) {
+    s.settings.resolution_width = width;
+    s.settings.resolution_height = height;
+    persist(s);
+}
+
+pub fn set_fps_quality(s: &mut State, preset: &'static str) {
+    s.settings.quality_preset = preset.into();
+    persist(s);
+}
+
+pub fn set_fps_upscaler(s: &mut State, upscaler: &'static str, mode: &'static str) {
+    s.settings.upscaler = upscaler.into();
+    s.settings.upscaler_mode = mode.into();
+    persist(s);
+}
+
+pub fn import_benchmarks_file(s: &mut State, path: &Path) {
+    let result = std::fs::read_to_string(path)
+        .map_err(anyhow::Error::from)
+        .and_then(|json| gologah::benchmark::BenchmarkBundle::from_json(&json))
+        .and_then(|bundle| {
+            let Some(storage) = &s.storage else {
+                anyhow::bail!("local database is unavailable");
+            };
+            storage.import_benchmarks(&bundle)
+        });
+    match result {
+        Ok(count) => s.notice = Some(Notice {
+            ok: true,
+            text: tf!("{} بنچمارک جدید وارد شد", "Imported {} new benchmark(s)", count),
+            open: None,
+        }),
+        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+    }
+}
+
+pub fn export_benchmarks_file(s: &mut State, path: &Path) {
+    let result = s.storage.as_ref()
+        .ok_or_else(|| anyhow::anyhow!("local database is unavailable"))
+        .and_then(Storage::export_benchmarks)
+        .and_then(|json| std::fs::write(path, json).map_err(Into::into));
+    match result {
+        Ok(()) => s.notice = Some(Notice {
+            ok: true,
+            text: tf!("بنچمارک‌ها ذخیره شدند: {}", "Benchmarks exported: {}", path.display()),
+            open: Some(path.to_path_buf()),
+        }),
+        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+    }
+}
+
 fn refresh_monitor_sessions(s: &mut State) {
     if let Some(storage) = &s.storage {
         s.monitor_sessions = storage.monitor_sessions(500).unwrap_or_default();
