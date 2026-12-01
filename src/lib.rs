@@ -1,6 +1,7 @@
 //gologah core library: hardware detection, static and live bottleneck analysis, game requirement evaluation, Steam store lookups and the HTML report. The Rune desktop app lives in `src/app/`
 
 pub mod analyze;
+pub mod benchmark;
 pub mod db;
 pub mod games;
 pub mod hw;

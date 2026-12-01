@@ -40,7 +40,7 @@ Grow Gologah from a hardware checker into a reliable local gaming performance wo
 
 - Database location follows the existing per-user application data convention. Schema migrations are versioned and transactional.
 - SQLite is the local source of truth for time-series samples, cached Steam details, benchmark submissions, and app metadata. Existing JSON settings stay in place unless a specific relational need emerges.
-- Benchmark records include component model, score or observed FPS, benchmark/game identifier, resolution, quality preset, capture timestamp, source, source URL or import bundle identifier, driver/runtime where known, and optional notes. The first release starts from versioned user imports rather than inventing a bundled dataset. Imports are validated, deduplicated, and never silently treated as verified.
+- Benchmark records include component model, component score or observed game FPS, benchmark/game identifier, resolution, quality preset, capture timestamp, source, source URL or import bundle identifier, driver/runtime where known, and optional notes. The first release starts from versioned user imports rather than inventing a bundled dataset. Imports are validated, deduplicated, and never silently treated as verified.
 - Confidence is represented with a documented, deterministic score derived from sample count, source quality, hardware/config match, and data recency. The UI shows the contributing reasons. Missing evidence yields low confidence or no estimate.
 - FPS prediction is a range based on matching imported game-specific observations and transparent selection of comparable configurations. Resolution, preset, upscaling technology, and GPU selection are inputs. Generic component scores do not produce FPS. Unsupported combinations show insufficient data instead of a fabricated number.
 - Monitoring persistence has a bounded retention policy, user-visible configuration, and controls to start/stop recording, delete history, and export a time range. Recording starts only when the user starts a session. CSV uses stable column names and timestamps. Reports include charts rendered from selected stored samples.
@@ -50,7 +50,8 @@ Grow Gologah from a hardware checker into a reliable local gaming performance wo
 
 ## Data model outline
 
-- `benchmark_observations`: normalized component or game benchmark records with provenance and configuration fields.
+- `benchmark_observations`: game FPS records with provenance and configuration fields.
+- `component_benchmark_observations`: CPU/GPU scores with benchmark suite, unit, date, and provenance.
 - `monitor_sessions` and `monitor_samples`: timestamped samples grouped into sessions, with per-GPU metrics and the existing CPU/RAM/disk/temperature fields.
 - `steam_cache`: app ID, payload/schema version, raw requirement text, parsed fields, fetched time, and last refresh outcome.
 - `game_profiles`: game ID/name, selected GPU identity, resolution, preset, upscaler, and optional benchmark links.
@@ -58,8 +59,8 @@ Grow Gologah from a hardware checker into a reliable local gaming performance wo
 
 ## User experience
 
-- Games page: configure resolution, quality, upscaler, and GPU; see FPS low/typical/high range, source, date, confidence, and a short explanation.
-- Benchmarks view: compare imported and recorded observations, inspect provenance, import/export a versioned JSON/CSV bundle, and flag unmatched hardware.
+- Games page: set the FPS profile resolution, quality, and upscaler in Settings; see a game-specific low/typical/high range, source, date, confidence, and a short explanation.
+- Benchmark data in Settings: compare imported CPU/GPU component scores, inspect provenance, import/export a versioned JSON bundle, and flag unsupported records.
 - Monitor page: choose recording behavior and retention, browse sessions and historical charts, export CSV, and delete selected history.
 - Steam page: show cache age and refresh state, retain original requirements, and list unknown or unmapped requirement lines.
 - Settings: configure database/retention actions and import/export controls, with a clear local-data status.

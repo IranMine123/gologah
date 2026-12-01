@@ -1,11 +1,12 @@
 use crate::monitor::Sample;
 use crate::steam::SteamGame;
+use crate::benchmark::{BenchmarkBundle, BenchmarkObservation, ComponentScoreObservation, FpsEstimate, FpsQuery};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 3;
 
 pub struct Storage {
     connection: Connection,
@@ -214,6 +215,131 @@ impl Storage {
         }))
     }
 
+    pub fn import_benchmarks(&self, bundle: &BenchmarkBundle) -> Result<usize> {
+        bundle.validate()?;
+        let transaction = self.connection.unchecked_transaction()?;
+        let mut inserted = 0;
+        for observation in &bundle.observations {
+            let import_key = serde_json::to_string(observation)?;
+            inserted += transaction.execute(
+                "INSERT INTO benchmark_observations (
+                    game_id, game_name, cpu_model, gpu_model, resolution_width, resolution_height,
+                    preset, upscaler, upscaler_mode, fps_average, fps_low, fps_max, captured_at,
+                    source_name, source_url, driver_version, import_key
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                ON CONFLICT(import_key) DO NOTHING",
+                rusqlite::params![
+                    observation.game_id,
+                    observation.game_name,
+                    observation.cpu_model,
+                    observation.gpu_model,
+                    observation.resolution_width,
+                    observation.resolution_height,
+                    observation.preset,
+                    observation.upscaler,
+                    observation.upscaler_mode,
+                    observation.fps_average,
+                    observation.fps_low,
+                    observation.fps_max,
+                    observation.captured_at,
+                    observation.source_name,
+                    observation.source_url,
+                    observation.driver_version,
+                    import_key,
+                ],
+            )?;
+        }
+        for score in &bundle.component_scores {
+            let import_key = serde_json::to_string(score)?;
+            inserted += transaction.execute(
+                "INSERT INTO component_benchmark_observations (
+                    component, model, benchmark_name, score, unit, captured_at, source_name,
+                    source_url, notes, import_key
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                ON CONFLICT(import_key) DO NOTHING",
+                rusqlite::params![
+                    score.component.to_lowercase(),
+                    score.model,
+                    score.benchmark_name,
+                    score.score,
+                    score.unit,
+                    score.captured_at,
+                    score.source_name,
+                    score.source_url,
+                    score.notes,
+                    import_key,
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(inserted)
+    }
+
+    pub fn component_benchmark_scores(&self) -> Result<Vec<ComponentScoreObservation>> {
+        let mut statement = self.connection.prepare(
+            "SELECT component, model, benchmark_name, score, unit, captured_at, source_name, source_url, notes
+             FROM component_benchmark_observations ORDER BY captured_at DESC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(ComponentScoreObservation {
+                component: row.get(0)?,
+                model: row.get(1)?,
+                benchmark_name: row.get(2)?,
+                score: row.get(3)?,
+                unit: row.get(4)?,
+                captured_at: row.get(5)?,
+                source_name: row.get(6)?,
+                source_url: row.get(7)?,
+                notes: row.get(8)?,
+            })
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+    }
+
+    pub fn benchmark_observations(&self) -> Result<Vec<BenchmarkObservation>> {
+        let mut statement = self.connection.prepare(
+            "SELECT game_id, game_name, cpu_model, gpu_model, resolution_width, resolution_height,
+                    preset, upscaler, upscaler_mode, fps_low, fps_average, fps_max, captured_at,
+                    source_name, source_url, driver_version
+             FROM benchmark_observations ORDER BY captured_at",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(BenchmarkObservation {
+                game_id: row.get(0)?,
+                game_name: row.get(1)?,
+                cpu_model: row.get(2)?,
+                gpu_model: row.get(3)?,
+                resolution_width: row.get(4)?,
+                resolution_height: row.get(5)?,
+                preset: row.get(6)?,
+                upscaler: row.get(7)?,
+                upscaler_mode: row.get(8)?,
+                fps_low: row.get(9)?,
+                fps_average: row.get(10)?,
+                fps_max: row.get(11)?,
+                captured_at: row.get(12)?,
+                source_name: row.get(13)?,
+                source_url: row.get(14)?,
+                driver_version: row.get(15)?,
+            })
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+    }
+
+    pub fn estimate_fps(&self, query: &FpsQuery<'_>) -> Result<Option<FpsEstimate>> {
+        let observations = self.benchmark_observations()?;
+        Ok(crate::benchmark::estimate(&observations, query))
+    }
+
+    pub fn export_benchmarks(&self) -> Result<String> {
+        serde_json::to_string_pretty(&BenchmarkBundle {
+            version: 1,
+            observations: self.benchmark_observations()?,
+            component_scores: self.component_benchmark_scores()?,
+        })
+            .map_err(Into::into)
+    }
+
     pub fn prune_monitor_sessions(&self, retention_days: u16) -> Result<usize> {
         if retention_days == 0 {
             return Ok(0);
@@ -280,6 +406,7 @@ impl Storage {
                     upscaler_mode TEXT NOT NULL,
                     fps_average REAL NOT NULL,
                     fps_low REAL,
+                    fps_max REAL NOT NULL DEFAULT 0,
                     captured_at TEXT NOT NULL,
                     source_name TEXT NOT NULL,
                     source_url TEXT,
@@ -288,6 +415,20 @@ impl Storage {
                     UNIQUE(import_key)
                 );
                 CREATE INDEX benchmark_game_hardware ON benchmark_observations(game_id, gpu_model, resolution_width, resolution_height);
+                CREATE TABLE component_benchmark_observations (
+                    id INTEGER PRIMARY KEY,
+                    component TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    benchmark_name TEXT NOT NULL,
+                    score REAL NOT NULL,
+                    unit TEXT NOT NULL,
+                    captured_at TEXT NOT NULL,
+                    source_name TEXT NOT NULL,
+                    source_url TEXT,
+                    notes TEXT,
+                    import_key TEXT NOT NULL UNIQUE
+                );
+                CREATE INDEX component_benchmark_model ON component_benchmark_observations(component, model, benchmark_name);
                 CREATE TABLE game_profiles (
                     game_id TEXT PRIMARY KEY,
                     game_name TEXT NOT NULL,
@@ -302,6 +443,36 @@ impl Storage {
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );",
+            )?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            transaction.commit()?;
+        }
+        if version == 1 {
+            let transaction = connection.unchecked_transaction()?;
+            transaction.execute_batch(
+                "ALTER TABLE benchmark_observations ADD COLUMN fps_max REAL NOT NULL DEFAULT 0;
+                 UPDATE benchmark_observations SET fps_max = fps_average WHERE fps_max = 0;",
+            )?;
+            transaction.pragma_update(None, "user_version", 2)?;
+            transaction.commit()?;
+        }
+        if version <= 2 && version > 0 {
+            let transaction = connection.unchecked_transaction()?;
+            transaction.execute_batch(
+                "CREATE TABLE component_benchmark_observations (
+                    id INTEGER PRIMARY KEY,
+                    component TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    benchmark_name TEXT NOT NULL,
+                    score REAL NOT NULL,
+                    unit TEXT NOT NULL,
+                    captured_at TEXT NOT NULL,
+                    source_name TEXT NOT NULL,
+                    source_url TEXT,
+                    notes TEXT,
+                    import_key TEXT NOT NULL UNIQUE
+                );
+                CREATE INDEX component_benchmark_model ON component_benchmark_observations(component, model, benchmark_name);",
             )?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
@@ -346,7 +517,7 @@ pub fn default_path() -> Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Sample, Storage};
+    use super::{BenchmarkBundle, ComponentScoreObservation, Sample, Storage};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_database() -> std::path::PathBuf {
@@ -369,7 +540,7 @@ mod tests {
                 .connection()
                 .pragma_query_value(None, "user_version", |row| row.get(0))
                 .unwrap();
-            assert_eq!(version, 1);
+            assert_eq!(version, 3);
             let tables: i64 = storage.connection().query_row(
                 "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('monitor_samples', 'steam_cache', 'benchmark_observations', 'game_profiles')",
                 [],
@@ -382,7 +553,7 @@ mod tests {
             .connection()
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 3);
         drop(storage);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
@@ -497,5 +668,61 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
         let _ = std::fs::remove_file(path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn benchmark_import_is_deduplicated_and_exportable() {
+        let path = temp_database();
+        let storage = Storage::open(&path).unwrap();
+        let observation = crate::benchmark::tests::observation();
+        let score = ComponentScoreObservation {
+            component: "GPU".into(),
+            model: "rtx 3060".into(),
+            benchmark_name: "Example suite".into(),
+            score: 1234.0,
+            unit: "points".into(),
+            captured_at: "2026-11-20T12:00:00Z".into(),
+            source_name: "Lab A".into(),
+            source_url: None,
+            notes: None,
+        };
+        let bundle = BenchmarkBundle {
+            version: 1,
+            observations: vec![observation.clone()],
+            component_scores: vec![score.clone()],
+        };
+        assert_eq!(storage.import_benchmarks(&bundle).unwrap(), 2);
+        assert_eq!(storage.import_benchmarks(&bundle).unwrap(), 0);
+        assert_eq!(storage.benchmark_observations().unwrap().len(), 1);
+        assert_eq!(storage.component_benchmark_scores().unwrap()[0].score, score.score);
+        let exported = BenchmarkBundle::from_json(&storage.export_benchmarks().unwrap()).unwrap();
+        assert_eq!(exported.observations[0].source_name, observation.source_name);
+        assert_eq!(exported.component_scores[0].benchmark_name, score.benchmark_name);
+        drop(storage);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn migrates_version_one_database_for_max_fps() {
+        let path = temp_database();
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection.execute_batch(
+            "CREATE TABLE benchmark_observations (fps_low REAL NOT NULL DEFAULT 0, fps_average REAL NOT NULL DEFAULT 0);
+             PRAGMA user_version = 1;",
+        ).unwrap();
+        drop(connection);
+        let storage = Storage::open(&path).unwrap();
+        let version: i64 = storage.connection().pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        let max_column: i64 = storage.connection().query_row(
+            "SELECT count(*) FROM pragma_table_info('benchmark_observations') WHERE name = 'fps_max'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(version, 3);
+        assert_eq!(max_column, 1);
+        drop(storage);
+        let _ = std::fs::remove_file(path);
     }
 }
