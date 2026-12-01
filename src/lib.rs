@@ -8,3 +8,4 @@ pub mod i18n;
 pub mod monitor;
 pub mod report;
 pub mod steam;
+pub mod storage;
