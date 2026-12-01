@@ -1,6 +1,8 @@
+use crate::benchmark::{
+    BenchmarkBundle, BenchmarkObservation, ComponentScoreObservation, FpsEstimate, FpsQuery,
+};
 use crate::monitor::Sample;
 use crate::steam::SteamGame;
-use crate::benchmark::{BenchmarkBundle, BenchmarkObservation, ComponentScoreObservation, FpsEstimate, FpsQuery};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
@@ -325,7 +327,8 @@ impl Storage {
                 notes: row.get(8)?,
             })
         })?;
-        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
     }
 
     pub fn benchmark_observations(&self) -> Result<Vec<BenchmarkObservation>> {
@@ -355,7 +358,8 @@ impl Storage {
                 driver_version: row.get(15)?,
             })
         })?;
-        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
     }
 
     pub fn estimate_fps(&self, query: &FpsQuery<'_>) -> Result<Option<FpsEstimate>> {
@@ -369,7 +373,7 @@ impl Storage {
             observations: self.benchmark_observations()?,
             component_scores: self.component_benchmark_scores()?,
         })
-            .map_err(Into::into)
+        .map_err(Into::into)
     }
 
     pub fn prune_monitor_sessions(&self, retention_days: u16) -> Result<usize> {
@@ -647,9 +651,16 @@ mod tests {
         let path = temp_database();
         let storage = Storage::open(&path).unwrap();
         assert_eq!(storage.game_gpu_identity("elden-ring").unwrap(), None);
-        storage.save_game_gpu_identity("elden-ring", "ELDEN RING", Some("0000:01:00.0")).unwrap();
-        assert_eq!(storage.game_gpu_identity("elden-ring").unwrap().as_deref(), Some("0000:01:00.0"));
-        storage.save_game_gpu_identity("elden-ring", "ELDEN RING", None).unwrap();
+        storage
+            .save_game_gpu_identity("elden-ring", "ELDEN RING", Some("0000:01:00.0"))
+            .unwrap();
+        assert_eq!(
+            storage.game_gpu_identity("elden-ring").unwrap().as_deref(),
+            Some("0000:01:00.0")
+        );
+        storage
+            .save_game_gpu_identity("elden-ring", "ELDEN RING", None)
+            .unwrap();
         assert_eq!(storage.game_gpu_identity("elden-ring").unwrap(), None);
         drop(storage);
         let _ = std::fs::remove_file(&path);
@@ -696,7 +707,12 @@ mod tests {
                 steam_appid: Some(42),
                 storage_gb: 10.0,
                 ssd: false,
-                minimum: crate::games::ReqLevel { cpu: vec![], gpu: vec![], ram_gb: 8.0, vram_gb: 0.0 },
+                minimum: crate::games::ReqLevel {
+                    cpu: vec![],
+                    gpu: vec![],
+                    ram_gb: 8.0,
+                    vram_gb: 0.0,
+                },
                 recommended: None,
             },
             minimum: crate::steam::RawLevel::default(),
@@ -707,10 +723,13 @@ mod tests {
         let cached = storage.cached_steam_game(42).unwrap().unwrap();
         assert_eq!(cached.game.name, "Example Game");
         assert!(!cached.is_stale);
-        storage.connection().execute(
-            "UPDATE steam_cache SET fetched_at = '2000-01-01T00:00:00Z' WHERE app_id = 42",
-            [],
-        ).unwrap();
+        storage
+            .connection()
+            .execute(
+                "UPDATE steam_cache SET fetched_at = '2000-01-01T00:00:00Z' WHERE app_id = 42",
+                [],
+            )
+            .unwrap();
         assert!(storage.cached_steam_game(42).unwrap().unwrap().is_stale);
         assert!(storage.cached_steam_game(99).unwrap().is_none());
         drop(storage);
@@ -743,10 +762,19 @@ mod tests {
         assert_eq!(storage.import_benchmarks(&bundle).unwrap(), 2);
         assert_eq!(storage.import_benchmarks(&bundle).unwrap(), 0);
         assert_eq!(storage.benchmark_observations().unwrap().len(), 1);
-        assert_eq!(storage.component_benchmark_scores().unwrap()[0].score, score.score);
+        assert_eq!(
+            storage.component_benchmark_scores().unwrap()[0].score,
+            score.score
+        );
         let exported = BenchmarkBundle::from_json(&storage.export_benchmarks().unwrap()).unwrap();
-        assert_eq!(exported.observations[0].source_name, observation.source_name);
-        assert_eq!(exported.component_scores[0].benchmark_name, score.benchmark_name);
+        assert_eq!(
+            exported.observations[0].source_name,
+            observation.source_name
+        );
+        assert_eq!(
+            exported.component_scores[0].benchmark_name,
+            score.benchmark_name
+        );
         drop(storage);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
@@ -763,7 +791,10 @@ mod tests {
         ).unwrap();
         drop(connection);
         let storage = Storage::open(&path).unwrap();
-        let version: i64 = storage.connection().pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        let version: i64 = storage
+            .connection()
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
         let max_column: i64 = storage.connection().query_row(
             "SELECT count(*) FROM pragma_table_info('benchmark_observations') WHERE name = 'fps_max'",
             [],

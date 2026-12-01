@@ -19,8 +19,14 @@ pub enum Phase {
 }
 
 pub enum Msg {
-    Hits { seq: u64, result: Result<Vec<SearchHit>, String> },
-    Details { seq: u64, result: Result<Box<SteamGame>, String> },
+    Hits {
+        seq: u64,
+        result: Result<Vec<SearchHit>, String>,
+    },
+    Details {
+        seq: u64,
+        result: Result<Box<SteamGame>, String>,
+    },
 }
 
 pub struct SteamUi {
@@ -36,7 +42,15 @@ pub struct SteamUi {
 impl Default for SteamUi {
     fn default() -> Self {
         let (tx, rx) = channel();
-        Self { phase: Phase::Idle, hits: Vec::new(), game: None, eval: None, seq: 0, tx, rx }
+        Self {
+            phase: Phase::Idle,
+            hits: Vec::new(),
+            game: None,
+            eval: None,
+            seq: 0,
+            tx,
+            rx,
+        }
     }
 }
 
@@ -59,20 +73,32 @@ impl SteamUi {
         self.seq += 1;
         let seq = self.seq;
         self.phase = Phase::Searching;
-        spawn(self.tx.clone(), wake, move || Msg::Hits { seq, result: steam::search(&q).map_err(|e| e.to_string()) });
+        spawn(self.tx.clone(), wake, move || Msg::Hits {
+            seq,
+            result: steam::search(&q).map_err(|e| e.to_string()),
+        });
     }
 
     pub fn open(&mut self, appid: u32, name: String, wake: Option<Waker>) {
         self.seq += 1;
         let seq = self.seq;
         self.phase = Phase::Loading { appid, name };
-        spawn(self.tx.clone(), wake, move || Msg::Details { seq, result: steam::details(appid).map(Box::new).map_err(|e| e.to_string()) });
+        spawn(self.tx.clone(), wake, move || Msg::Details {
+            seq,
+            result: steam::details(appid)
+                .map(Box::new)
+                .map_err(|e| e.to_string()),
+        });
     }
 
     // Back from a loaded game to the result list.
     pub fn back(&mut self) {
         self.seq += 1;
-        self.phase = if self.hits.is_empty() { Phase::Idle } else { Phase::Results };
+        self.phase = if self.hits.is_empty() {
+            Phase::Idle
+        } else {
+            Phase::Results
+        };
     }
 
     // Apply finished requests. Returns true when something visible changed;
@@ -86,7 +112,13 @@ impl SteamUi {
                     match result {
                         Ok(h) if h.is_empty() => {
                             self.hits.clear();
-                            self.phase = Phase::Failed(gologah::i18n::t("نتیجه‌ای پیدا نشد. نام انگلیسی بازی را امتحان کنید.", "No results. Try the game's English name.").into());
+                            self.phase = Phase::Failed(
+                                gologah::i18n::t(
+                                    "نتیجه‌ای پیدا نشد. نام انگلیسی بازی را امتحان کنید.",
+                                    "No results. Try the game's English name.",
+                                )
+                                .into(),
+                            );
                         }
                         Ok(h) => {
                             self.hits = h;
@@ -115,7 +147,11 @@ impl SteamUi {
     // Show a fixed result (snapshot scenes).
     pub fn show(&mut self, hits: Vec<SearchHit>, game: Option<SteamGame>) {
         self.hits = hits;
-        self.phase = if game.is_some() { Phase::Loaded } else { Phase::Results };
+        self.phase = if game.is_some() {
+            Phase::Loaded
+        } else {
+            Phase::Results
+        };
         self.game = game;
     }
 }

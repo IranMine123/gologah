@@ -16,18 +16,21 @@ use gologah::analyze::{self, Analysis};
 use gologah::games::{self, Evaluation, Game, installed::InstalledGame};
 use gologah::hw::{self, SystemInfo};
 use gologah::i18n::{self, Lang, t};
-use gologah::tf;
 use gologah::monitor::{self, Diagnosis, Sample, Sampler};
-use settings::Settings;
-use std::path::{Path, PathBuf};
-use rune::{AppSpec, Cx, Direction, El, Image, ImageCache, SurfaceFit, TextEdit, Tx, Waker, col, el, row, spacer, text};
+use gologah::storage::{MonitorSession, Storage};
+use gologah::tf;
+use rune::{
+    AppSpec, Cx, Direction, El, Image, ImageCache, SurfaceFit, TextEdit, Tx, Waker, col, el, row,
+    spacer, text,
+};
 use rune_kit::{Kit, Select, SelectAppearance};
+use settings::Settings;
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use style::{BODY, H1, SMALL, SMALL_STRONG, pal};
-use gologah::storage::{MonitorSession, Storage};
 
 const FONTS: &[&[u8]] = &[
     include_bytes!("../../assets/fonts/Vazirmatn-Regular.ttf"),
@@ -167,16 +170,26 @@ fn setup(s: &mut State, wake: Waker) {
     match Storage::open_default() {
         Ok(storage) => {
             if let Err(e) = storage.prune_monitor_sessions(s.settings.monitor_retention_days) {
-                s.notice = Some(Notice { ok: false, text: e.to_string(), open: None });
+                s.notice = Some(Notice {
+                    ok: false,
+                    text: e.to_string(),
+                    open: None,
+                });
             }
             s.monitor_sessions = storage.monitor_sessions(500).unwrap_or_default();
             s.storage = Some(storage);
         }
-        Err(e) => s.notice = Some(Notice {
-            ok: false,
-            text: tf!("باز کردن پایگاه داده ممکن نشد: {}", "Could not open local database: {}", e),
-            open: None,
-        }),
+        Err(e) => {
+            s.notice = Some(Notice {
+                ok: false,
+                text: tf!(
+                    "باز کردن پایگاه داده ممکن نشد: {}",
+                    "Could not open local database: {}",
+                    e
+                ),
+                open: None,
+            })
+        }
     }
     s.waker = Some(wake.clone());
     start_scan(s);
@@ -212,10 +225,21 @@ pub fn start_scan(s: &mut State) {
         let sys = hw::detect(&overrides);
         let (db, db_error) = match games::load(games_file.as_deref()) {
             Ok(db) => (db, None),
-            Err(e) => (games::load(None).unwrap_or_default(), Some(format!("{e:#}"))),
+            Err(e) => (
+                games::load(None).unwrap_or_default(),
+                Some(format!("{e:#}")),
+            ),
         };
         let installed = games::installed::discover();
-        if tx.send(Scan { sys, db, installed, db_error }).is_ok() {
+        if tx
+            .send(Scan {
+                sys,
+                db,
+                installed,
+                db_error,
+            })
+            .is_ok()
+        {
             wake();
         }
     });
@@ -237,16 +261,31 @@ pub fn persist(s: &mut State) {
         return;
     }
     if let Err(e) = settings::save(&s.settings) {
-        s.notice = Some(Notice { ok: false, text: tf!("ذخیره تنظیمات ناموفق بود: {}", "Couldn't save settings: {}", e), open: None });
+        s.notice = Some(Notice {
+            ok: false,
+            text: tf!(
+                "ذخیره تنظیمات ناموفق بود: {}",
+                "Couldn't save settings: {}",
+                e
+            ),
+            open: None,
+        });
     }
 }
 
 /// Write the HTML report (hardware, findings, live result, all games).
 pub fn save_report(s: &State, path: &Path) -> std::io::Result<()> {
     let (Some(sys), Some(analysis)) = (&s.sys, &s.analysis) else {
-        return Err(std::io::Error::other(t("هنوز سخت‌افزار شناسایی نشده است", "Hardware detection hasn't finished")));
+        return Err(std::io::Error::other(t(
+            "هنوز سخت‌افزار شناسایی نشده است",
+            "Hardware detection hasn't finished",
+        )));
     };
-    let evaluations: Vec<_> = s.games.iter().map(|g| (g.eval.clone(), g.installed.as_ref())).collect();
+    let evaluations: Vec<_> = s
+        .games
+        .iter()
+        .map(|g| (g.eval.clone(), g.installed.as_ref()))
+        .collect();
     let unknown: Vec<&InstalledGame> = s.unknown_installed.iter().collect();
     let samples: Vec<Sample> = s.history.iter().cloned().collect();
     let summary = (samples.len() >= 3).then(|| monitor::summarize(&samples));
@@ -285,27 +324,41 @@ fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
                     s.steam_cache_fetched_at = Some(fetched_at);
                     s.steam_cache_stale = false;
                 }
-                Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+                Err(e) => {
+                    s.notice = Some(Notice {
+                        ok: false,
+                        text: e.to_string(),
+                        open: None,
+                    })
+                }
             }
         }
         evaluate_steam(s);
     }
     changed |= steam_changed;
-    let samples: Vec<Sample> = s.sample_rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+    let samples: Vec<Sample> = s
+        .sample_rx
+        .as_ref()
+        .map(|rx| rx.try_iter().collect())
+        .unwrap_or_default();
     if !samples.is_empty() {
         let mut got = false;
         for sample in samples {
             let viewing_saved_session = s.active_session.is_none() && s.selected_session.is_some();
             let mut stop_recording = false;
-            if let (Some(storage), Some(session_id)) = (&s.storage, s.active_session) {
-                if let Err(e) = storage.record_monitor_sample(session_id, &sample) {
-                    s.notice = Some(Notice {
-                        ok: false,
-                        text: tf!("ذخیره‌ی پایش ناموفق بود: {}", "Could not save monitor sample: {}", e),
-                        open: None,
-                    });
-                    stop_recording = true;
-                }
+            if let (Some(storage), Some(session_id)) = (&s.storage, s.active_session)
+                && let Err(e) = storage.record_monitor_sample(session_id, &sample)
+            {
+                s.notice = Some(Notice {
+                    ok: false,
+                    text: tf!(
+                        "ذخیره‌ی پایش ناموفق بود: {}",
+                        "Could not save monitor sample: {}",
+                        e
+                    ),
+                    open: None,
+                });
+                stop_recording = true;
             }
             if stop_recording {
                 stop_monitor_recording(s);
@@ -332,7 +385,11 @@ fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
 
 pub fn start_monitor_recording(s: &mut State) {
     let Some(storage) = &s.storage else {
-        s.notice = Some(Notice { ok: false, text: t("پایگاه داده در دسترس نیست", "Local database is unavailable").into(), open: None });
+        s.notice = Some(Notice {
+            ok: false,
+            text: t("پایگاه داده در دسترس نیست", "Local database is unavailable").into(),
+            open: None,
+        });
         return;
     };
     match storage.start_monitor_session() {
@@ -342,18 +399,34 @@ pub fn start_monitor_recording(s: &mut State) {
             s.history.clear();
             s.diagnoses.clear();
             refresh_monitor_sessions(s);
-            s.notice = Some(Notice { ok: true, text: t("ضبط پایش شروع شد", "Monitor recording started").into(), open: None });
+            s.notice = Some(Notice {
+                ok: true,
+                text: t("ضبط پایش شروع شد", "Monitor recording started").into(),
+                open: None,
+            });
         }
-        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+        Err(e) => {
+            s.notice = Some(Notice {
+                ok: false,
+                text: e.to_string(),
+                open: None,
+            })
+        }
     }
 }
 
 pub fn stop_monitor_recording(s: &mut State) {
-    let Some(id) = s.active_session.take() else { return };
-    if let Some(storage) = &s.storage {
-        if let Err(e) = storage.stop_monitor_session(id) {
-            s.notice = Some(Notice { ok: false, text: e.to_string(), open: None });
-        }
+    let Some(id) = s.active_session.take() else {
+        return;
+    };
+    if let Some(storage) = &s.storage
+        && let Err(e) = storage.stop_monitor_session(id)
+    {
+        s.notice = Some(Notice {
+            ok: false,
+            text: e.to_string(),
+            open: None,
+        });
     }
     refresh_monitor_sessions(s);
 }
@@ -362,23 +435,47 @@ pub fn load_monitor_session(s: &mut State, id: i64) {
     let Some(storage) = &s.storage else { return };
     match storage.monitor_samples(id) {
         Ok(samples) => {
-            s.history = samples.into_iter().rev().take(HISTORY).collect::<Vec<_>>().into_iter().rev().collect();
+            s.history = samples
+                .into_iter()
+                .rev()
+                .take(HISTORY)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
             s.selected_session = Some(id);
             refresh_diagnoses(s);
         }
-        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+        Err(e) => {
+            s.notice = Some(Notice {
+                ok: false,
+                text: e.to_string(),
+                open: None,
+            })
+        }
     }
 }
 
 pub fn export_monitor_session(s: &mut State, id: i64, path: &Path) {
     let Some(storage) = &s.storage else { return };
-    match storage.monitor_csv(id).and_then(|csv| std::fs::write(path, csv).map_err(Into::into)) {
-        Ok(()) => s.notice = Some(Notice {
-            ok: true,
-            text: tf!("CSV ذخیره شد: {}", "CSV saved: {}", path.display()),
-            open: Some(path.to_path_buf()),
-        }),
-        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+    match storage
+        .monitor_csv(id)
+        .and_then(|csv| std::fs::write(path, csv).map_err(Into::into))
+    {
+        Ok(()) => {
+            s.notice = Some(Notice {
+                ok: true,
+                text: tf!("CSV ذخیره شد: {}", "CSV saved: {}", path.display()),
+                open: Some(path.to_path_buf()),
+            })
+        }
+        Err(e) => {
+            s.notice = Some(Notice {
+                ok: false,
+                text: e.to_string(),
+                open: None,
+            })
+        }
     }
 }
 
@@ -386,11 +483,15 @@ pub fn delete_monitor_session(s: &mut State, id: i64) {
     if s.active_session == Some(id) {
         stop_monitor_recording(s);
     }
-    if let Some(storage) = &s.storage {
-        if let Err(e) = storage.delete_monitor_session(id) {
-            s.notice = Some(Notice { ok: false, text: e.to_string(), open: None });
-            return;
-        }
+    if let Some(storage) = &s.storage
+        && let Err(e) = storage.delete_monitor_session(id)
+    {
+        s.notice = Some(Notice {
+            ok: false,
+            text: e.to_string(),
+            open: None,
+        });
+        return;
     }
     if s.selected_session == Some(id) {
         s.selected_session = None;
@@ -406,7 +507,13 @@ pub fn set_monitor_retention(s: &mut State, days: u16) {
     if let Some(storage) = &s.storage {
         match storage.prune_monitor_sessions(days) {
             Ok(_) => refresh_monitor_sessions(s),
-            Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+            Err(e) => {
+                s.notice = Some(Notice {
+                    ok: false,
+                    text: e.to_string(),
+                    open: None,
+                })
+            }
         }
     }
 }
@@ -445,12 +552,20 @@ pub fn set_game_gpu(s: &mut State, game_id: String, game_name: String, identity:
             storage.save_game_gpu_identity(&game_id, &game_name, identity.as_deref())
         });
     match result {
-        Ok(()) => s.notice = Some(Notice {
-            ok: true,
-            text: t("GPU پروفایل بازی ذخیره شد", "Game GPU profile saved").into(),
-            open: None,
-        }),
-        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+        Ok(()) => {
+            s.notice = Some(Notice {
+                ok: true,
+                text: t("GPU پروفایل بازی ذخیره شد", "Game GPU profile saved").into(),
+                open: None,
+            })
+        }
+        Err(e) => {
+            s.notice = Some(Notice {
+                ok: false,
+                text: e.to_string(),
+                open: None,
+            })
+        }
     }
 }
 
@@ -465,27 +580,53 @@ pub fn import_benchmarks_file(s: &mut State, path: &Path) {
             storage.import_benchmarks(&bundle)
         });
     match result {
-        Ok(count) => s.notice = Some(Notice {
-            ok: true,
-            text: tf!("{} بنچمارک جدید وارد شد", "Imported {} new benchmark(s)", count),
-            open: None,
-        }),
-        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+        Ok(count) => {
+            s.notice = Some(Notice {
+                ok: true,
+                text: tf!(
+                    "{} بنچمارک جدید وارد شد",
+                    "Imported {} new benchmark(s)",
+                    count
+                ),
+                open: None,
+            })
+        }
+        Err(e) => {
+            s.notice = Some(Notice {
+                ok: false,
+                text: e.to_string(),
+                open: None,
+            })
+        }
     }
 }
 
 pub fn export_benchmarks_file(s: &mut State, path: &Path) {
-    let result = s.storage.as_ref()
+    let result = s
+        .storage
+        .as_ref()
         .ok_or_else(|| anyhow::anyhow!("local database is unavailable"))
         .and_then(Storage::export_benchmarks)
         .and_then(|json| std::fs::write(path, json).map_err(Into::into));
     match result {
-        Ok(()) => s.notice = Some(Notice {
-            ok: true,
-            text: tf!("بنچمارک‌ها ذخیره شدند: {}", "Benchmarks exported: {}", path.display()),
-            open: Some(path.to_path_buf()),
-        }),
-        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+        Ok(()) => {
+            s.notice = Some(Notice {
+                ok: true,
+                text: tf!(
+                    "بنچمارک‌ها ذخیره شدند: {}",
+                    "Benchmarks exported: {}",
+                    path.display()
+                ),
+                open: Some(path.to_path_buf()),
+            })
+        }
+        Err(e) => {
+            s.notice = Some(Notice {
+                ok: false,
+                text: e.to_string(),
+                open: None,
+            })
+        }
     }
 }
 
@@ -509,14 +650,20 @@ pub fn open_steam_game(s: &mut State, app_id: u32, name: String, refresh: bool) 
                     return;
                 }
                 Ok(None) => {}
-                Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+                Err(e) => {
+                    s.notice = Some(Notice {
+                        ok: false,
+                        text: e.to_string(),
+                        open: None,
+                    })
+                }
             }
         }
-    } else if let Some(storage) = &s.storage {
-        if let Ok(Some(cached)) = storage.cached_steam_game(app_id) {
-            s.steam_cache_fetched_at = Some(cached.fetched_at);
-            s.steam_cache_stale = cached.is_stale;
-        }
+    } else if let Some(storage) = &s.storage
+        && let Ok(Some(cached)) = storage.cached_steam_game(app_id)
+    {
+        s.steam_cache_fetched_at = Some(cached.fetched_at);
+        s.steam_cache_stale = cached.is_stale;
     }
     let wake = s.waker.clone();
     s.steam.open(app_id, name, wake);
@@ -532,15 +679,19 @@ pub fn recompute(s: &mut State) {
     let mut seen = std::collections::HashSet::new();
     for ig in &s.installed {
         match games::find(&s.db, ig.steam_appid, &ig.name) {
-            Some(g) if seen.insert(g.name.clone()) => {
-                s.games.push(GameRow { eval: games::evaluate(g, sys), installed: Some(ig.clone()) })
-            }
+            Some(g) if seen.insert(g.name.clone()) => s.games.push(GameRow {
+                eval: games::evaluate(g, sys),
+                installed: Some(ig.clone()),
+            }),
             Some(_) => {}
             None => s.unknown_installed.push(ig.clone()),
         }
     }
     for g in s.db.iter().filter(|g| !seen.contains(&g.name)) {
-        s.games.push(GameRow { eval: games::evaluate(g, sys), installed: None });
+        s.games.push(GameRow {
+            eval: games::evaluate(g, sys),
+            installed: None,
+        });
     }
     refresh_diagnoses(s);
     evaluate_steam(s);
@@ -560,7 +711,12 @@ pub fn refresh_diagnoses(s: &mut State) {
         s.diagnoses.clear();
         return;
     }
-    let window: Vec<Sample> = s.history.iter().skip(n.saturating_sub(DIAG_WINDOW)).cloned().collect();
+    let window: Vec<Sample> = s
+        .history
+        .iter()
+        .skip(n.saturating_sub(DIAG_WINDOW))
+        .cloned()
+        .collect();
     s.diagnoses = monitor::summarize(&window).diagnoses;
 }
 
@@ -585,13 +741,30 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             Tab::Steam => pages::steam::view(s, &p, &kit),
             Tab::Settings => pages::settings::view(s, &p, &kit),
         },
-        _ => col().w_full().grow(1.0).center().gap(8.0)
-            .child(text(t("در حال شناسایی سخت‌افزار…", "Detecting hardware…")).font(style::H2).color(p.text))
-            .child(text(t("چند لحظه صبر کنید", "One moment")).font(SMALL).color(p.muted)),
+        _ => col()
+            .w_full()
+            .grow(1.0)
+            .center()
+            .gap(8.0)
+            .child(
+                text(t("در حال شناسایی سخت‌افزار…", "Detecting hardware…"))
+                    .font(style::H2)
+                    .color(p.text),
+            )
+            .child(
+                text(t("چند لحظه صبر کنید", "One moment"))
+                    .font(SMALL)
+                    .color(p.muted),
+            ),
     };
 
-    let base = col().key("root")
-        .dir(if s.english { Direction::Ltr } else { Direction::Rtl })
+    let base = col()
+        .key("root")
+        .dir(if s.english {
+            Direction::Ltr
+        } else {
+            Direction::Rtl
+        })
         .w_full()
         .h_full()
         .fill(p.bg)
@@ -607,16 +780,25 @@ const LANGUAGES: [&str; 2] = ["فارسی", "English"];
 fn header(s: &State, p: &style::Pal, kit: &Kit, layer: &mut Vec<El>) -> El {
     let tab = |key: &'static str, label: &str, which: Tab| {
         let on = s.tab == which;
-        rune::el().key(key)
+        rune::el()
+            .key(key)
             .role("tab")
             .label(label.to_string())
             .focusable(true)
             .px(14.0)
             .py(6.0)
             .radius(8.0)
-            .fill(if on { p.accent_soft } else { rune::Color { a: 0.0, ..p.bg } })
+            .fill(if on {
+                p.accent_soft
+            } else {
+                rune::Color { a: 0.0, ..p.bg }
+            })
             .hover_fill(p.accent_soft)
-            .child(text(label).font(if on { SMALL_STRONG } else { style::SMALL }).color(if on { p.accent } else { p.text }))
+            .child(
+                text(label)
+                    .font(if on { SMALL_STRONG } else { style::SMALL })
+                    .color(if on { p.accent } else { p.text }),
+            )
             .on_press(move |s: &mut State| s.tab = which)
     };
     let lang = Select::new("lang", &LANGUAGES)
@@ -633,7 +815,8 @@ fn header(s: &State, p: &style::Pal, kit: &Kit, layer: &mut Vec<El>) -> El {
         })
         .build(kit, layer);
 
-    row().key("header")
+    row()
+        .key("header")
         .w_full()
         .px(20.0)
         .py(12.0)
@@ -642,23 +825,45 @@ fn header(s: &State, p: &style::Pal, kit: &Kit, layer: &mut Vec<El>) -> El {
         .fill(p.card)
         .border(1.0, p.border)
         .child(
-            row().gap(10.0).center_y()
+            row()
+                .gap(10.0)
+                .center_y()
                 .children(s.logo.as_ref().map(|logo| {
-                    el().key("logo").size(48.0, 48.0).pixels_fit(logo.pixels(), SurfaceFit::Fit)
+                    el().key("logo")
+                        .size(48.0, 48.0)
+                        .pixels_fit(logo.pixels(), SurfaceFit::Fit)
                 }))
                 .child(
-                    col().gap(0.0)
+                    col()
+                        .gap(0.0)
                         .child(text(t("گلوگاه", "Gologah")).font(H1).color(p.text))
-                        .child(text(t("شناسایی گلوگاه سیستم و محدودیت بازی‌ها", "System bottlenecks & game limits")).font(SMALL).color(p.muted)),
+                        .child(
+                            text(t(
+                                "شناسایی گلوگاه سیستم و محدودیت بازی‌ها",
+                                "System bottlenecks & game limits",
+                            ))
+                            .font(SMALL)
+                            .color(p.muted),
+                        ),
                 ),
         )
         .child(spacer())
         .child(
-            row().role("tablist").gap(4.0)
+            row()
+                .role("tablist")
+                .gap(4.0)
                 .child(tab("tab-system", t("سیستم", "System"), Tab::System))
-                .child(tab("tab-monitor", t("پایش زنده", "Live monitor"), Tab::Monitor))
+                .child(tab(
+                    "tab-monitor",
+                    t("پایش زنده", "Live monitor"),
+                    Tab::Monitor,
+                ))
                 .child(tab("tab-games", t("بازی‌ها", "Games"), Tab::Games))
-                .child(tab("tab-steam", t("جستجو در استیم", "Steam search"), Tab::Steam))
+                .child(tab(
+                    "tab-steam",
+                    t("جستجو در استیم", "Steam search"),
+                    Tab::Steam,
+                ))
                 .child(tab("tab-settings", t("تنظیمات", "Settings"), Tab::Settings)),
         )
         .child(lang)
@@ -666,27 +871,55 @@ fn header(s: &State, p: &style::Pal, kit: &Kit, layer: &mut Vec<El>) -> El {
 
 fn notice(n: &Notice, p: &style::Pal) -> El {
     let open = n.open.clone();
-    row().key("notice")
+    row()
+        .key("notice")
         .w_full()
         .px(20.0)
         .py(8.0)
         .gap(10.0)
         .center_y()
-        .fill(if n.ok { rune::Color { a: 0.12, ..p.ok } } else { rune::Color { a: 0.12, ..p.crit } })
-        .child(text(&n.text).font(SMALL).color(p.text).dir(Direction::Auto).wrap().grow(1.0).min_w(0.0))
+        .fill(if n.ok {
+            rune::Color { a: 0.12, ..p.ok }
+        } else {
+            rune::Color { a: 0.12, ..p.crit }
+        })
+        .child(
+            text(&n.text)
+                .font(SMALL)
+                .color(p.text)
+                .dir(Direction::Auto)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
+        )
         .children(open.map(|path| {
-            style::button(p, "notice-open", t("باز کردن", "Open"), true).on_press(move |s: &mut State| {
-                if let Err(e) = settings::open_path(&path) {
-                    s.notice = Some(Notice { ok: false, text: tf!("باز کردن فایل ممکن نشد: {}", "Couldn't open the file: {}", e), open: None });
-                }
-            })
+            style::button(p, "notice-open", t("باز کردن", "Open"), true).on_press(
+                move |s: &mut State| {
+                    if let Err(e) = settings::open_path(&path) {
+                        s.notice = Some(Notice {
+                            ok: false,
+                            text: tf!(
+                                "باز کردن فایل ممکن نشد: {}",
+                                "Couldn't open the file: {}",
+                                e
+                            ),
+                            open: None,
+                        });
+                    }
+                },
+            )
         }))
-        .child(style::button(p, "notice-close", t("بستن", "Dismiss"), false).on_press(|s: &mut State| s.notice = None))
+        .child(
+            style::button(p, "notice-close", t("بستن", "Dismiss"), false)
+                .on_press(|s: &mut State| s.notice = None),
+        )
 }
 
 /// Text shown when there is nothing to list.
 pub fn empty_note(p: &style::Pal, msg: &str) -> El {
-    style::card(p).w_full().child(text(msg).font(BODY).color(p.muted).wrap())
+    style::card(p)
+        .w_full()
+        .child(text(msg).font(BODY).color(p.muted).wrap())
 }
 
 fn main() {
@@ -707,7 +940,10 @@ mod tests {
     #[test]
     fn report_from_demo_state() {
         let mut s = super::init();
-        let (_, fill) = super::demo::SCENES.iter().find(|(n, _)| *n == "monitor").unwrap();
+        let (_, fill) = super::demo::SCENES
+            .iter()
+            .find(|(n, _)| *n == "monitor")
+            .unwrap();
         fill(&mut s);
         let path = std::env::temp_dir().join("gologah-report-test.html");
         super::save_report(&s, &path).unwrap();

@@ -65,7 +65,10 @@ pub fn pairs(src: &str) -> Vec<(String, String)> {
 }
 
 pub fn get<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    pairs
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.as_str())
 }
 
 // Tests
@@ -89,8 +92,15 @@ mod tests {
     }
 }"#;
         let p = pairs(src);
-        let paths: Vec<_> = p.iter().filter(|(k, _)| k == "path").map(|(_, v)| v.as_str()).collect();
-        assert_eq!(paths, vec![r"C:\Program Files (x86)\Steam", r"D:\SteamLibrary"]);
+        let paths: Vec<_> = p
+            .iter()
+            .filter(|(k, _)| k == "path")
+            .map(|(_, v)| v.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            vec![r"C:\Program Files (x86)\Steam", r"D:\SteamLibrary"]
+        );
     }
 
     #[test]

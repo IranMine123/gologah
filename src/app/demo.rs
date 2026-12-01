@@ -31,7 +31,11 @@ pub const SCENES: &[Scene] = &[
         let path = std::path::PathBuf::from("C:\\Users\\Raymond\\Documents\\gologah-report.html");
         s.notice = Some(crate::Notice {
             ok: true,
-            text: gologah::tf!("گزارش ذخیره شد: {}", "Report saved: {}", gologah::i18n::ltr(&path.display().to_string())),
+            text: gologah::tf!(
+                "گزارش ذخیره شد: {}",
+                "Report saved: {}",
+                gologah::i18n::ltr(&path.display().to_string())
+            ),
             open: Some(path),
         });
     }),
@@ -57,8 +61,18 @@ fn steam(s: &mut State, english: bool) {
         }}
     });
     let game = gologah::steam::from_appdetails(1245620, &payload).ok();
-    let hit = |id, name: &str| gologah::steam::SearchHit { id, name: name.into(), tiny_image: String::new() };
-    s.steam.show(vec![hit(1245620, "ELDEN RING"), hit(2778580, "ELDEN RING NIGHTREIGN")], game);
+    let hit = |id, name: &str| gologah::steam::SearchHit {
+        id,
+        name: name.into(),
+        tiny_image: String::new(),
+    };
+    s.steam.show(
+        vec![
+            hit(1245620, "ELDEN RING"),
+            hit(2778580, "ELDEN RING NIGHTREIGN"),
+        ],
+        game,
+    );
     recompute(s);
 }
 
@@ -92,8 +106,22 @@ fn fill(s: &mut State, tab: Tab, english: bool) {
             integrated: false,
         }],
         disks: vec![
-            DiskInfo { mount: "C:\\".into(), name: "NVMe".into(), kind: "SSD".into(), total_bytes: 476 * gb, available_bytes: 38 * gb, is_system: true },
-            DiskInfo { mount: "D:\\".into(), name: "HDD".into(), kind: "HDD".into(), total_bytes: 931 * gb, available_bytes: 410 * gb, is_system: false },
+            DiskInfo {
+                mount: "C:\\".into(),
+                name: "NVMe".into(),
+                kind: "SSD".into(),
+                total_bytes: 476 * gb,
+                available_bytes: 38 * gb,
+                is_system: true,
+            },
+            DiskInfo {
+                mount: "D:\\".into(),
+                name: "HDD".into(),
+                kind: "HDD".into(),
+                total_bytes: 931 * gb,
+                available_bytes: 410 * gb,
+                is_system: false,
+            },
         ],
     });
     s.db = gologah::games::load(None).unwrap_or_default();

@@ -63,11 +63,20 @@ impl SystemInfo {
     // The GPU games will most likely run on: best known score, preferring
     // discrete adapters, then largest VRAM.
     pub fn primary_gpu(&self) -> Option<&GpuInfo> {
-        self.gpus.iter().max_by_key(|g| (g.score.unwrap_or(0), !g.integrated, g.vram_bytes.unwrap_or(0)))
+        self.gpus.iter().max_by_key(|g| {
+            (
+                g.score.unwrap_or(0),
+                !g.integrated,
+                g.vram_bytes.unwrap_or(0),
+            )
+        })
     }
 
     pub fn system_disk(&self) -> Option<&DiskInfo> {
-        self.disks.iter().find(|d| d.is_system).or_else(|| self.disks.first())
+        self.disks
+            .iter()
+            .find(|d| d.is_system)
+            .or_else(|| self.disks.first())
     }
 
     pub fn ram_gb(&self) -> f64 {
@@ -99,7 +108,11 @@ pub fn detect(ov: &Overrides) -> SystemInfo {
 }
 
 fn detect_cpu(sys: &System, ov: &Overrides) -> CpuInfo {
-    let detected = sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
+    let detected = sys
+        .cpus()
+        .first()
+        .map(|c| c.brand().trim().to_string())
+        .unwrap_or_default();
     let brand = ov.cpu.clone().unwrap_or(detected);
     let logical = sys.cpus().len().max(1);
     let physical = System::physical_core_count().unwrap_or(logical).max(1);
@@ -117,7 +130,8 @@ fn detect_cpu(sys: &System, ov: &Overrides) -> CpuInfo {
             matched: Some(key),
         },
         None => CpuInfo {
-            score: db::estimate_cpu(&brand).unwrap_or_else(|| estimate_cpu_score(max_ghz, physical)),
+            score: db::estimate_cpu(&brand)
+                .unwrap_or_else(|| estimate_cpu_score(max_ghz, physical)),
             brand,
             physical_cores: physical,
             logical_cores: logical,
@@ -155,7 +169,10 @@ fn detect_gpus(ov: &Overrides) -> Vec<GpuInfo> {
     if let Ok(gpus) = Gpus::new_with_refreshed_list() {
         for g in &gpus {
             let vendor = g.vendor().unwrap_or("").to_string();
-            let name = g.model().map(str::to_string).unwrap_or_else(|| vendor.clone());
+            let name = g
+                .model()
+                .map(str::to_string)
+                .unwrap_or_else(|| vendor.clone());
             if name.is_empty() || is_virtual_adapter(&name) {
                 continue;
             }
@@ -176,7 +193,15 @@ fn detect_gpus(ov: &Overrides) -> Vec<GpuInfo> {
             let vram = out[index].vram_bytes;
             out[index] = make_gpu(identity, forced.clone(), vendor, vram);
         } else {
-            out.insert(0, make_gpu(format!("manual:{}", forced.to_lowercase()), forced.clone(), String::new(), None));
+            out.insert(
+                0,
+                make_gpu(
+                    format!("manual:{}", forced.to_lowercase()),
+                    forced.clone(),
+                    String::new(),
+                    None,
+                ),
+            );
         }
     }
     out
@@ -185,10 +210,24 @@ fn detect_gpus(ov: &Overrides) -> Vec<GpuInfo> {
 fn make_gpu(identity: String, name: String, vendor: String, vram: Option<u64>) -> GpuInfo {
     let m = db::db().gpu(&name);
     let lname = name.to_lowercase();
-    let integrated = ["uhd graphics", "hd graphics", "iris", "vega 8", "vega 7", "radeon graphics", "680m", "780m", "890m", "apple"]
-        .iter()
-        .any(|k| lname.contains(k))
-        || (lname.contains("radeon") && !lname.contains("rx") && !lname.contains("r9") && !lname.contains("pro"));
+    let integrated = [
+        "uhd graphics",
+        "hd graphics",
+        "iris",
+        "vega 8",
+        "vega 7",
+        "radeon graphics",
+        "680m",
+        "780m",
+        "890m",
+        "apple",
+    ]
+    .iter()
+    .any(|k| lname.contains(k))
+        || (lname.contains("radeon")
+            && !lname.contains("rx")
+            && !lname.contains("r9")
+            && !lname.contains("pro"));
     GpuInfo {
         identity,
         score: m.as_ref().map(|m| m.score),
@@ -202,7 +241,11 @@ fn make_gpu(identity: String, name: String, vendor: String, vram: Option<u64>) -
 
 pub fn gpu_identity(pci: &sysinfo::PCI, vendor: &str, model: &str) -> String {
     if pci.domain == u32::MAX && pci.bus == 0xff && pci.device == 0xff && pci.function == 0xff {
-        format!("gpu:{}:{}", vendor.trim().to_lowercase(), model.trim().to_lowercase())
+        format!(
+            "gpu:{}:{}",
+            vendor.trim().to_lowercase(),
+            model.trim().to_lowercase()
+        )
     } else {
         pci.to_string()
     }
@@ -210,14 +253,30 @@ pub fn gpu_identity(pci: &sysinfo::PCI, vendor: &str, model: &str) -> String {
 
 fn is_virtual_adapter(name: &str) -> bool {
     let n = name.to_lowercase();
-    ["llvmpipe", "microsoft basic", "virtualbox", "vmware", "virtio", "parsec", "qxl", "bochs"].iter().any(|k| n.contains(k))
+    [
+        "llvmpipe",
+        "microsoft basic",
+        "virtualbox",
+        "vmware",
+        "virtio",
+        "parsec",
+        "qxl",
+        "bochs",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
 }
 
 fn detect_disks() -> Vec<DiskInfo> {
-    let disks = Disks::new_with_refreshed_list().unwrap_or_else(|_| Disks::new().expect("disk listing"));
+    let disks =
+        Disks::new_with_refreshed_list().unwrap_or_else(|_| Disks::new().expect("disk listing"));
     let mut out: Vec<DiskInfo> = disks
         .iter()
-        .filter(|d| d.total_space() > 1 << 30 && !d.is_removable() && is_local_fs(&d.file_system().to_string_lossy()))
+        .filter(|d| {
+            d.total_space() > 1 << 30
+                && !d.is_removable()
+                && is_local_fs(&d.file_system().to_string_lossy())
+        })
         .map(|d| {
             let mount = d.mount_point().to_string_lossy().to_string();
             DiskInfo {
@@ -236,7 +295,11 @@ fn detect_disks() -> Vec<DiskInfo> {
         })
         .collect();
     // De-duplicate bind mounts / subvolumes of the same device.
-    out.sort_by(|a, b| b.is_system.cmp(&a.is_system).then(a.mount.len().cmp(&b.mount.len())));
+    out.sort_by(|a, b| {
+        b.is_system
+            .cmp(&a.is_system)
+            .then(a.mount.len().cmp(&b.mount.len()))
+    });
     let mut seen = std::collections::HashSet::new();
     out.retain(|d| seen.insert((d.name.clone(), d.total_bytes)));
     out
@@ -245,9 +308,11 @@ fn detect_disks() -> Vec<DiskInfo> {
 // Skip network, virtual and container filesystems that are not real drives.
 fn is_local_fs(fs: &str) -> bool {
     let fs = fs.to_lowercase();
-    !["fuse", "nfs", "cifs", "smb", "9p", "overlay", "tmpfs", "squashfs", "virtiofs", "afs"]
-        .iter()
-        .any(|k| fs.contains(k))
+    ![
+        "fuse", "nfs", "cifs", "smb", "9p", "overlay", "tmpfs", "squashfs", "virtiofs", "afs",
+    ]
+    .iter()
+    .any(|k| fs.contains(k))
 }
 
 fn is_system_mount(mount: &str) -> bool {
@@ -270,9 +335,22 @@ mod tests {
 
     #[test]
     fn gpu_identity_handles_invalid_apple_pci_addresses() {
-        let invalid = sysinfo::PCI { domain: u32::MAX, bus: 0xff, device: 0xff, function: 0xff };
-        assert_eq!(gpu_identity(&invalid, "Apple", "M3 Pro"), "gpu:apple:m3 pro");
-        let valid = sysinfo::PCI { domain: 0, bus: 3, device: 0, function: 0 };
+        let invalid = sysinfo::PCI {
+            domain: u32::MAX,
+            bus: 0xff,
+            device: 0xff,
+            function: 0xff,
+        };
+        assert_eq!(
+            gpu_identity(&invalid, "Apple", "M3 Pro"),
+            "gpu:apple:m3 pro"
+        );
+        let valid = sysinfo::PCI {
+            domain: 0,
+            bus: 3,
+            device: 0,
+            function: 0,
+        };
         assert_eq!(gpu_identity(&valid, "NVIDIA", "RTX 4070"), "0000:03:00.0");
     }
 }

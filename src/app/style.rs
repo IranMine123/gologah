@@ -81,7 +81,12 @@ impl Pal {
 }
 
 pub fn card(p: &Pal) -> El {
-    col().padding(16.0).gap(8.0).radius(12.0).fill(p.card).border(1.0, p.border)
+    col()
+        .padding(16.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(p.card)
+        .border(1.0, p.border)
 }
 
 // A rounded tag with a coloured outline and tinted fill.
@@ -97,7 +102,8 @@ pub fn pill(label: &str, c: Color) -> El {
 // A horizontal meter filled to `pct` (0–100).
 pub fn meter(p: &Pal, pct: f32, color: Color) -> El {
     let frac = (pct / 100.0).clamp(0.0, 1.0);
-    row().w_full()
+    row()
+        .w_full()
         .h(6.0)
         .radius(3.0)
         .fill(p.track)
@@ -113,22 +119,40 @@ pub fn sparkline(values: &[f32], color: Color, w: f32, h: f32) -> El {
         let pts: Vec<[f32; 2]> = values
             .iter()
             .enumerate()
-            .map(|(i, v)| [i as f32 * step, h - v.clamp(0.0, 100.0) / 100.0 * (h - 2.0) - 1.0])
+            .map(|(i, v)| {
+                [
+                    i as f32 * step,
+                    h - v.clamp(0.0, 100.0) / 100.0 * (h - 2.0) - 1.0,
+                ]
+            })
             .collect();
         let mut area = pts.clone();
         area.push([w, h]);
         area.push([0.0, h]);
-        shape = shape.fill(area, Color { a: 0.18, ..color }).stroke(pts, 1.6, color);
+        shape = shape
+            .fill(area, Color { a: 0.18, ..color })
+            .stroke(pts, 1.6, color);
     }
     canvas(shape.view_box(w, h)).w_full().h(h)
 }
 
 pub fn label_value(p: &Pal, label: &str, value: String) -> El {
-    row().w_full()
+    row()
+        .w_full()
         .gap(8.0)
         .justify_between()
-        .child(text(label).font(SMALL).color(p.muted).dir(rune::Direction::Auto))
-        .child(text(value).font(SMALL_STRONG).color(p.text).dir(rune::Direction::Auto))
+        .child(
+            text(label)
+                .font(SMALL)
+                .color(p.muted)
+                .dir(rune::Direction::Auto),
+        )
+        .child(
+            text(value)
+                .font(SMALL_STRONG)
+                .color(p.text)
+                .dir(rune::Direction::Auto),
+        )
 }
 
 // Push button; the caller attaches `on_press` / `on_press_tx`.
@@ -142,19 +166,35 @@ pub fn button(p: &Pal, key: &'static str, label: &str, primary: bool) -> El {
         .radius(8.0)
         .fill(if primary { p.accent } else { p.card })
         .border(1.0, if primary { p.accent } else { p.border })
-        .hover_fill(if primary { Color { a: 0.85, ..p.accent } } else { p.accent_soft })
-        .child(text(label).font(SMALL_STRONG).color(if primary { p.bg } else { p.text }))
+        .hover_fill(if primary {
+            Color {
+                a: 0.85,
+                ..p.accent
+            }
+        } else {
+            p.accent_soft
+        })
+        .child(
+            text(label)
+                .font(SMALL_STRONG)
+                .color(if primary { p.bg } else { p.text }),
+        )
 }
 
 // Coloured side-bar message (errors, confirmations).
 pub fn banner(p: &Pal, color: Color, title: &str, body: &str) -> El {
-    row().w_full()
+    row()
+        .w_full()
         .radius(10.0)
         .fill(p.card)
         .border(1.0, p.border)
         .child(el().w(4.0).self_stretch().radius(2.0).fill(color))
         .child(
-            col().padding(12.0).gap(4.0).grow(1.0).min_w(0.0)
+            col()
+                .padding(12.0)
+                .gap(4.0)
+                .grow(1.0)
+                .min_w(0.0)
                 .child(text(title).font(SMALL_STRONG).color(color))
                 .child(text(body).font(BODY).color(p.text).wrap()),
         )
