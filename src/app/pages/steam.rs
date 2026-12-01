@@ -39,6 +39,9 @@ pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
     let body: El = match &s.steam.phase {
         Phase::Idle => hint(p, t("نام یک بازی را جستجو کنید.", "Search for a game to begin.")),
         Phase::Searching => hint(p, t("در حال جستجو در استیم…", "Searching Steam…")),
+        Phase::Failed(msg) if s.steam.game.is_some() => col().w_full().gap(10.0)
+            .child(banner(p, p.warn, t("به‌روزرسانی ناموفق بود", "Refresh failed"), msg))
+            .child(loaded(s, p)),
         Phase::Failed(msg) => banner(p, p.crit, t("خطا", "Error"), msg),
         Phase::Results => results(s, p),
         Phase::Loading { name, .. } => hint(p, &tf!("در حال دریافت سیستم مورد نیاز «{}»…", "Fetching requirements for “{}”…", name)),
@@ -80,8 +83,7 @@ fn results(s: &State, p: &Pal) -> El {
                 .child(rune::spacer())
                 .child(text(format!("appid {id}")).font(SMALL).color(p.muted).dir(Direction::Ltr))
                 .on_press(move |s: &mut State| {
-                    let w = s.waker.clone();
-                    s.steam.open(id, name.clone(), w);
+                    crate::open_steam_game(s, id, name.clone(), false);
                 })
         }))
 }
@@ -91,15 +93,19 @@ fn loaded(s: &State, p: &Pal) -> El {
         return hint(p, t("در انتظار شناسایی سخت‌افزار…", "Waiting for hardware detection…"));
     };
     let appid = g.appid;
+    let game_name = g.name.clone();
     let mut out = col().w_full().gap(12.0)
         .child(row().w_full().center_y()
             .child(text(tf!("نتیجه برای {} (appid {})", "Result for {} (appid {})", g.name, g.appid)).font(SMALL).color(p.muted).dir(Direction::Auto))
             .child(rune::spacer())
             .child(row().gap(8.0)
+                .child(button(p, "steam-refresh", t("به‌روزرسانی مشخصات", "Refresh requirements"), false)
+                    .on_press(move |s: &mut State| crate::open_steam_game(s, appid, game_name.clone(), true)))
                 .child(button(p, "steam-store", t("صفحه در استیم", "Open in Steam"), false).on_press_tx(move |_: &mut State, tx: &mut Tx| {
                     let _ = tx.open_url(&format!("https://store.steampowered.com/app/{appid}/"));
                 }))
                 .child(button(p, "steam-back", t("بازگشت به نتایج", "Back to results"), false).on_press(|s: &mut State| s.steam.back()))))
+        .children(cache_status(s, p))
         .child(evaluation_card(e, None, true, p));
 
     if !g.unmatched.is_empty() {
@@ -116,6 +122,17 @@ fn loaded(s: &State, p: &Pal) -> El {
                 Some(r) => raw_level(p, t("پیشنهادی", "Recommended"), r),
                 None => card(p).grow(1.0).min_w(0.0).child(text(t("ناشر سیستم پیشنهادی اعلام نکرده است.", "No recommended specs listed.")).font(SMALL).color(p.muted)),
             }))
+}
+
+fn cache_status(s: &State, p: &Pal) -> Option<El> {
+    let fetched_at = s.steam_cache_fetched_at.as_ref()?;
+    let freshness = if s.steam_cache_stale {
+        t("کش بیش از ۷ روز قدیمی است", "Cached data is older than 7 days")
+    } else {
+        t("کش به‌روز است", "Cache is current")
+    };
+    Some(text(tf!("{} · آخرین دریافت: {}", "{} · Last fetched: {}", freshness, fetched_at))
+        .font(SMALL).color(p.muted).dir(Direction::Ltr))
 }
 
 // The publisher's own lines, shown verbatim (English, left-to-right).

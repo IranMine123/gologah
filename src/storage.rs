@@ -1,4 +1,5 @@
 use crate::monitor::Sample;
+use crate::steam::SteamGame;
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -17,6 +18,13 @@ pub struct MonitorSession {
     pub started_at: String,
     pub ended_at: Option<String>,
     pub sample_count: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct CachedSteamGame {
+    pub game: SteamGame,
+    pub fetched_at: String,
+    pub is_stale: bool,
 }
 
 impl Storage {
@@ -54,7 +62,7 @@ impl Storage {
     pub fn start_monitor_session(&self) -> Result<i64> {
         self.connection.execute(
             "INSERT INTO monitor_sessions (started_at) VALUES (?1)",
-            [timestamp_now()],
+            [timestamp_now()?],
         )?;
         Ok(self.connection.last_insert_rowid())
     }
@@ -62,7 +70,7 @@ impl Storage {
     pub fn stop_monitor_session(&self, id: i64) -> Result<()> {
         self.connection.execute(
             "UPDATE monitor_sessions SET ended_at = ?1 WHERE id = ?2 AND ended_at IS NULL",
-            rusqlite::params![timestamp_now(), id],
+            rusqlite::params![timestamp_now()?, id],
         )?;
         Ok(())
     }
@@ -75,7 +83,7 @@ impl Storage {
             ) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             rusqlite::params![
                 session_id,
-                timestamp_now(),
+                timestamp_now()?,
                 sample.cpu_total,
                 sample.cpu_max_core,
                 sample.gpu_util,
@@ -170,6 +178,40 @@ impl Storage {
         self.connection
             .execute("DELETE FROM monitor_sessions WHERE id = ?1", [id])?;
         Ok(())
+    }
+
+    pub fn save_steam_game(&self, game: &SteamGame) -> Result<String> {
+        let fetched_at = timestamp_now()?;
+        let payload = serde_json::to_string(game)?;
+        self.connection.execute(
+            "INSERT INTO steam_cache (app_id, name, payload_json, fetched_at, refresh_error)
+             VALUES (?1, ?2, ?3, ?4, NULL)
+             ON CONFLICT(app_id) DO UPDATE SET name = excluded.name, payload_json = excluded.payload_json,
+                 fetched_at = excluded.fetched_at, refresh_error = NULL",
+            rusqlite::params![game.appid, game.name, payload, fetched_at],
+        )?;
+        Ok(fetched_at)
+    }
+
+    pub fn cached_steam_game(&self, app_id: u32) -> Result<Option<CachedSteamGame>> {
+        let payload = self.connection.query_row(
+            "SELECT payload_json, fetched_at FROM steam_cache WHERE app_id = ?1",
+            [app_id],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        );
+        let (payload, fetched_at) = match payload {
+            Ok(value) => value,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        let game = serde_json::from_str(&payload)?;
+        let stale_before = (time::OffsetDateTime::now_utc() - time::Duration::days(7))
+            .format(&time::format_description::well_known::Rfc3339)?;
+        Ok(Some(CachedSteamGame {
+            game,
+            is_stale: fetched_at < stale_before,
+            fetched_at,
+        }))
     }
 
     pub fn prune_monitor_sessions(&self, retention_days: u16) -> Result<usize> {
@@ -268,10 +310,10 @@ impl Storage {
     }
 }
 
-fn timestamp_now() -> String {
+fn timestamp_now() -> Result<String> {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
-        .unwrap_or_default()
+        .map_err(Into::into)
 }
 
 fn optional_csv(value: Option<f32>) -> String {
@@ -415,6 +457,42 @@ mod tests {
         let sessions = storage.monitor_sessions(10).unwrap();
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].id, active);
+        drop(storage);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn steam_cache_round_trips_and_marks_old_records_stale() {
+        let path = temp_database();
+        let storage = Storage::open(&path).unwrap();
+        let game = crate::steam::SteamGame {
+            appid: 42,
+            name: "Example Game".into(),
+            header_image: None,
+            game: crate::games::Game {
+                name: "Example Game".into(),
+                steam_appid: Some(42),
+                storage_gb: 10.0,
+                ssd: false,
+                minimum: crate::games::ReqLevel { cpu: vec![], gpu: vec![], ram_gb: 8.0, vram_gb: 0.0 },
+                recommended: None,
+            },
+            minimum: crate::steam::RawLevel::default(),
+            recommended: None,
+            unmatched: vec![],
+        };
+        storage.save_steam_game(&game).unwrap();
+        let cached = storage.cached_steam_game(42).unwrap().unwrap();
+        assert_eq!(cached.game.name, "Example Game");
+        assert!(!cached.is_stale);
+        storage.connection().execute(
+            "UPDATE steam_cache SET fetched_at = '2000-01-01T00:00:00Z' WHERE app_id = 42",
+            [],
+        ).unwrap();
+        assert!(storage.cached_steam_game(42).unwrap().unwrap().is_stale);
+        assert!(storage.cached_steam_game(99).unwrap().is_none());
         drop(storage);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));

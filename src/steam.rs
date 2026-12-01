@@ -22,13 +22,13 @@ pub struct SearchHit {
 }
 
 // A requirement level as published, plus what we could and could not map.
-#[derive(Serialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct RawLevel {
     // `(label, value)` lines in published order, e.g. `("Processor", "Intel Core i5-8400")`.
     pub lines: Vec<(String, String)>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SteamGame {
     pub appid: u32,
     pub name: String,
