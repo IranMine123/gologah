@@ -94,6 +94,8 @@ pub struct State {
     pub lang_open: bool,
     pub search: TextEdit,
     pub steam: steam_ui::SteamUi,
+    pub steam_cache_fetched_at: Option<String>,
+    pub steam_cache_stale: bool,
     pub waker: Option<Waker>,
     pub logo_cache: Option<ImageCache>,
     pub logo: Option<Image>,
@@ -131,6 +133,8 @@ fn init() -> State {
         lang_open: false,
         search: TextEdit::new(""),
         steam: steam_ui::SteamUi::default(),
+        steam_cache_fetched_at: None,
+        steam_cache_stale: false,
         waker: None,
         logo_cache: None,
         logo: None,
@@ -265,6 +269,15 @@ fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
     }
     let (steam_changed, steam_loaded) = s.steam.drain();
     if steam_loaded {
+        if let (Some(storage), Some(game)) = (&s.storage, &s.steam.game) {
+            match storage.save_steam_game(game) {
+                Ok(fetched_at) => {
+                    s.steam_cache_fetched_at = Some(fetched_at);
+                    s.steam_cache_stale = false;
+                }
+                Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+            }
+        }
         evaluate_steam(s);
     }
     changed |= steam_changed;
@@ -392,6 +405,33 @@ fn refresh_monitor_sessions(s: &mut State) {
     if let Some(storage) = &s.storage {
         s.monitor_sessions = storage.monitor_sessions(500).unwrap_or_default();
     }
+}
+
+pub fn open_steam_game(s: &mut State, app_id: u32, name: String, refresh: bool) {
+    s.steam_cache_fetched_at = None;
+    s.steam_cache_stale = false;
+    if !refresh {
+        if let Some(storage) = &s.storage {
+            match storage.cached_steam_game(app_id) {
+                Ok(Some(cached)) => {
+                    s.steam_cache_fetched_at = Some(cached.fetched_at);
+                    s.steam_cache_stale = cached.is_stale;
+                    s.steam.show(Vec::new(), Some(cached.game));
+                    evaluate_steam(s);
+                    return;
+                }
+                Ok(None) => {}
+                Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+            }
+        }
+    } else if let Some(storage) = &s.storage {
+        if let Ok(Some(cached)) = storage.cached_steam_game(app_id) {
+            s.steam_cache_fetched_at = Some(cached.fetched_at);
+            s.steam_cache_stale = cached.is_stale;
+        }
+    }
+    let wake = s.waker.clone();
+    s.steam.open(app_id, name, wake);
 }
 
 /// Rebuild everything derived from the scan (also after a language switch,
