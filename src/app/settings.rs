@@ -19,11 +19,27 @@ pub struct Settings {
     pub games_file: Option<PathBuf>,
     #[serde(default = "default_monitor_retention_days")]
     pub monitor_retention_days: u16,
+    pub resolution_width: u32,
+    pub resolution_height: u32,
+    pub quality_preset: String,
+    pub upscaler: String,
+    pub upscaler_mode: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { english: false, cpu: None, gpu: None, games_file: None, monitor_retention_days: default_monitor_retention_days() }
+        Self {
+            english: false,
+            cpu: None,
+            gpu: None,
+            games_file: None,
+            monitor_retention_days: default_monitor_retention_days(),
+            resolution_width: 1920,
+            resolution_height: 1080,
+            quality_preset: "High".into(),
+            upscaler: "Off".into(),
+            upscaler_mode: "Native".into(),
+        }
     }
 }
 

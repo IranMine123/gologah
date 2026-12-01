@@ -5,6 +5,7 @@ use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, card, pill};
 use crate::{GameFilter, GameRow, State, empty_note};
 use gologah::analyze::Component;
 use gologah::games::installed::InstalledGame;
+use gologah::benchmark::FpsQuery;
 use gologah::games::{Evaluation, Status};
 use gologah::hw::SystemInfo;
 use gologah::i18n::t;
@@ -62,7 +63,7 @@ pub fn view(s: &State, sys: &SystemInfo, p: &Pal) -> El {
             ),
         )
     } else {
-        col().w_full().gap(10.0).children(rows.iter().map(|r| game_card(s, r, p)))
+        col().w_full().gap(10.0).children(rows.iter().map(|r| game_card(s, r, sys, p)))
     };
 
     let mut content = page("games-page").child(toolbar).child(sys_line).child(list);
@@ -80,10 +81,14 @@ pub fn view(s: &State, sys: &SystemInfo, p: &Pal) -> El {
     scroller("games-scroll", content)
 }
 
-fn game_card(s: &State, r: &GameRow, p: &Pal) -> El {
+fn game_card(s: &State, r: &GameRow, sys: &SystemInfo, p: &Pal) -> El {
     let open = s.expanded.as_deref() == Some(r.eval.game.as_str());
     let name = r.eval.game.clone();
-    evaluation_card(&r.eval, r.installed.as_ref(), open, p)
+    let mut body = evaluation_card(&r.eval, r.installed.as_ref(), open, p);
+    if open {
+        body = body.child(fps_panel(s, sys, &r.eval.game, p));
+    }
+    body
         .key(format!("game-{name}"))
         .role("button")
         .label(name.clone())
@@ -92,6 +97,38 @@ fn game_card(s: &State, r: &GameRow, p: &Pal) -> El {
         .on_press(move |s: &mut State| {
             s.expanded = if s.expanded.as_deref() == Some(name.as_str()) { None } else { Some(name.clone()) };
         })
+}
+
+fn fps_panel(s: &State, sys: &SystemInfo, game: &str, p: &Pal) -> El {
+    let profile = &s.settings;
+    let gpu = sys.primary_gpu().map(|gpu| gpu.name.as_str()).unwrap_or("");
+    let query = FpsQuery {
+        game_id: game,
+        cpu_model: &sys.cpu.brand,
+        gpu_model: gpu,
+        resolution_width: profile.resolution_width,
+        resolution_height: profile.resolution_height,
+        preset: &profile.quality_preset,
+        upscaler: &profile.upscaler,
+        upscaler_mode: &profile.upscaler_mode,
+    };
+    let result = s.storage.as_ref().and_then(|storage| storage.estimate_fps(&query).ok().flatten());
+    let profile_label = tf!("{}×{} · {} · {} {}", "{}×{} · {} · {} {}", profile.resolution_width, profile.resolution_height, profile.quality_preset, profile.upscaler, profile.upscaler_mode);
+    let mut card = card(p).w_full()
+        .child(text(t("برآورد FPS از بنچمارک‌های ثبت‌شده", "FPS estimate from recorded benchmarks")).font(H2).color(p.text))
+        .child(text(profile_label).font(SMALL).color(p.muted).dir(Direction::Ltr));
+    if let Some(result) = result {
+        card = card
+            .child(text(tf!("{}–{} FPS · معمولاً {} FPS", "{}–{} FPS · typical {} FPS", result.low.round(), result.high.round(), result.typical.round())).font(BODY_STRONG).color(p.accent).dir(Direction::Ltr))
+            .child(text(tf!("اطمینان {}٪ · {} نمونه · منبع {} · تاریخ {} تا {}", "Confidence {}% · {} observations · source {} · {} to {}", result.confidence, result.sample_count, result.sources.join(", "), result.captured_from, result.captured_to)).font(SMALL).color(p.muted).wrap().dir(Direction::Ltr))
+            .children(result.confidence_reasons.iter().map(|reason| text(reason).font(SMALL).color(p.muted).wrap()));
+    } else {
+        card = card.child(text(t(
+            "برای این بازی، سخت‌افزار و تنظیمات، داده‌ی FPS منطبق پیدا نشد. بنچمارک‌هایی با همین ترکیب وارد کنید تا تخمین نمایش داده شود.",
+            "No matching FPS observations for this game, hardware, and profile. Import matching benchmarks to see an estimate.",
+        )).font(SMALL).color(p.muted).wrap());
+    }
+    card
 }
 
 // One game's verdict, per-part status chips and, when `open`, the
