@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             label: Linux x86_64
             binary: target/release/gologah
             package: gologah-linux-x86_64
@@ -44,7 +44,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pkg-config libxkbcommon-dev
+          sudo apt-get install --yes dpkg-dev pkg-config libxkbcommon-dev
+
+      - name: Install cargo-deb
+        if: runner.os == 'Linux'
+        run: cargo install cargo-deb --locked --version 3.8.0
 
       - name: Build release binary
         run: cargo build --locked --release --bin gologah
@@ -90,6 +94,22 @@ jobs:
               printf '%s\n' '- No commits were found in the selected range.'
             fi
           } | tee dist/CHANGES.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and verify Debian package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo deb --locked --no-build
+          deb_file="$(find target/debian -maxdepth 1 -type f -name 'gologah_*_amd64.deb' -print -quit)"
+          test -n "$deb_file"
+          dpkg-deb --info "$deb_file"
+          package_contents="$(dpkg-deb --contents "$deb_file")"
+          printf '%s\n' "$package_contents"
+          grep -q 'usr/bin/gologah' <<< "$package_contents"
+          grep -q 'usr/share/applications/gologah.desktop' <<< "$package_contents"
+          grep -q 'usr/share/pixmaps/gologah.png' <<< "$package_contents"
+          cp "$deb_file" dist/
 
       - name: Upload platform artifact
         uses: actions/upload-artifact@v7
