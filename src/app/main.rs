@@ -26,6 +26,7 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 use style::{BODY, H1, SMALL, SMALL_STRONG, pal};
+use gologah::storage::{MonitorSession, Storage};
 
 const FONTS: &[&[u8]] = &[
     include_bytes!("../../assets/fonts/Vazirmatn-Regular.ttf"),
@@ -102,6 +103,10 @@ pub struct State {
     pub scanning: bool,
     pub db_error: Option<String>,
     pub notice: Option<Notice>,
+    pub storage: Option<Storage>,
+    pub monitor_sessions: Vec<MonitorSession>,
+    pub active_session: Option<i64>,
+    pub selected_session: Option<i64>,
     scan_rx: Option<Receiver<Scan>>,
     sample_rx: Option<Receiver<Sample>>,
 }
@@ -135,6 +140,10 @@ fn init() -> State {
         scanning: false,
         db_error: None,
         notice: None,
+        storage: None,
+        monitor_sessions: Vec::new(),
+        active_session: None,
+        selected_session: None,
         scan_rx: None,
         sample_rx: None,
     }
@@ -146,6 +155,20 @@ fn setup(s: &mut State, wake: Waker) {
     s.logo_cache = Some(logo_cache);
     if s.demo {
         return;
+    }
+    match Storage::open_default() {
+        Ok(storage) => {
+            if let Err(e) = storage.prune_monitor_sessions(s.settings.monitor_retention_days) {
+                s.notice = Some(Notice { ok: false, text: e.to_string(), open: None });
+            }
+            s.monitor_sessions = storage.monitor_sessions(500).unwrap_or_default();
+            s.storage = Some(storage);
+        }
+        Err(e) => s.notice = Some(Notice {
+            ok: false,
+            text: tf!("باز کردن پایگاه داده ممکن نشد: {}", "Could not open local database: {}", e),
+            open: None,
+        }),
     }
     s.waker = Some(wake.clone());
     start_scan(s);
@@ -219,6 +242,7 @@ pub fn save_report(s: &State, path: &Path) -> std::io::Result<()> {
         evaluations: &evaluations,
         unknown_installed: &unknown,
         monitor: summary.as_ref(),
+        monitor_samples: &samples,
     });
     std::fs::write(path, html)
 }
@@ -244,22 +268,130 @@ fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
         evaluate_steam(s);
     }
     changed |= steam_changed;
-    if let Some(rx) = &s.sample_rx {
+    let samples: Vec<Sample> = s.sample_rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+    if !samples.is_empty() {
         let mut got = false;
-        while let Ok(sample) = rx.try_recv() {
-            if s.history.len() == HISTORY {
-                s.history.pop_front();
+        for sample in samples {
+            let viewing_saved_session = s.active_session.is_none() && s.selected_session.is_some();
+            let mut stop_recording = false;
+            if let (Some(storage), Some(session_id)) = (&s.storage, s.active_session) {
+                if let Err(e) = storage.record_monitor_sample(session_id, &sample) {
+                    s.notice = Some(Notice {
+                        ok: false,
+                        text: tf!("ذخیره‌ی پایش ناموفق بود: {}", "Could not save monitor sample: {}", e),
+                        open: None,
+                    });
+                    stop_recording = true;
+                }
             }
-            s.history.push_back(sample);
+            if stop_recording {
+                stop_monitor_recording(s);
+            }
+            if !viewing_saved_session {
+                if s.history.len() == HISTORY {
+                    s.history.pop_front();
+                }
+                s.history.push_back(sample);
+            }
             got = true;
         }
         if got {
+            if s.active_session.is_some() {
+                refresh_monitor_sessions(s);
+            }
             refresh_diagnoses(s);
             tx.instant();
             changed = true;
         }
     }
     changed
+}
+
+pub fn start_monitor_recording(s: &mut State) {
+    let Some(storage) = &s.storage else {
+        s.notice = Some(Notice { ok: false, text: t("پایگاه داده در دسترس نیست", "Local database is unavailable").into(), open: None });
+        return;
+    };
+    match storage.start_monitor_session() {
+        Ok(id) => {
+            s.active_session = Some(id);
+            s.selected_session = Some(id);
+            s.history.clear();
+            s.diagnoses.clear();
+            refresh_monitor_sessions(s);
+            s.notice = Some(Notice { ok: true, text: t("ضبط پایش شروع شد", "Monitor recording started").into(), open: None });
+        }
+        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+    }
+}
+
+pub fn stop_monitor_recording(s: &mut State) {
+    let Some(id) = s.active_session.take() else { return };
+    if let Some(storage) = &s.storage {
+        if let Err(e) = storage.stop_monitor_session(id) {
+            s.notice = Some(Notice { ok: false, text: e.to_string(), open: None });
+        }
+    }
+    refresh_monitor_sessions(s);
+}
+
+pub fn load_monitor_session(s: &mut State, id: i64) {
+    let Some(storage) = &s.storage else { return };
+    match storage.monitor_samples(id) {
+        Ok(samples) => {
+            s.history = samples.into_iter().rev().take(HISTORY).collect::<Vec<_>>().into_iter().rev().collect();
+            s.selected_session = Some(id);
+            refresh_diagnoses(s);
+        }
+        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+    }
+}
+
+pub fn export_monitor_session(s: &mut State, id: i64, path: &Path) {
+    let Some(storage) = &s.storage else { return };
+    match storage.monitor_csv(id).and_then(|csv| std::fs::write(path, csv).map_err(Into::into)) {
+        Ok(()) => s.notice = Some(Notice {
+            ok: true,
+            text: tf!("CSV ذخیره شد: {}", "CSV saved: {}", path.display()),
+            open: Some(path.to_path_buf()),
+        }),
+        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+    }
+}
+
+pub fn delete_monitor_session(s: &mut State, id: i64) {
+    if s.active_session == Some(id) {
+        stop_monitor_recording(s);
+    }
+    if let Some(storage) = &s.storage {
+        if let Err(e) = storage.delete_monitor_session(id) {
+            s.notice = Some(Notice { ok: false, text: e.to_string(), open: None });
+            return;
+        }
+    }
+    if s.selected_session == Some(id) {
+        s.selected_session = None;
+        s.history.clear();
+        s.diagnoses.clear();
+    }
+    refresh_monitor_sessions(s);
+}
+
+pub fn set_monitor_retention(s: &mut State, days: u16) {
+    s.settings.monitor_retention_days = days;
+    persist(s);
+    if let Some(storage) = &s.storage {
+        match storage.prune_monitor_sessions(days) {
+            Ok(_) => refresh_monitor_sessions(s),
+            Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+        }
+    }
+}
+
+fn refresh_monitor_sessions(s: &mut State) {
+    if let Some(storage) = &s.storage {
+        s.monitor_sessions = storage.monitor_sessions(500).unwrap_or_default();
+    }
 }
 
 /// Rebuild everything derived from the scan (also after a language switch,

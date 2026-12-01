@@ -186,6 +186,7 @@ fn main() -> Result<()> {
                 evaluations: &evals,
                 unknown_installed: &unknown,
                 monitor: summary.as_ref(),
+                monitor_samples: &[],
             });
             std::fs::write(&output, html)?;
             println!("{} {}", green("✓"), tf!("گزارش ذخیره شد: {}", "Report written: {}", output.display()));

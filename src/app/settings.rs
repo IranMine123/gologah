@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
     pub english: bool,
@@ -17,6 +17,18 @@ pub struct Settings {
     pub gpu: Option<String>,
     /// JSON file with extra games (same schema as the built-in list).
     pub games_file: Option<PathBuf>,
+    #[serde(default = "default_monitor_retention_days")]
+    pub monitor_retention_days: u16,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { english: false, cpu: None, gpu: None, games_file: None, monitor_retention_days: default_monitor_retention_days() }
+    }
+}
+
+fn default_monitor_retention_days() -> u16 {
+    90
 }
 
 impl Settings {
@@ -80,5 +92,6 @@ mod tests {
     fn missing_fields_take_defaults() {
         let s: Settings = serde_json::from_str(r#"{"english":true}"#).unwrap();
         assert!(s.english && s.cpu.is_none() && s.games_file.is_none());
+        assert_eq!(s.monitor_retention_days, 90);
     }
 }
