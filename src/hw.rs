@@ -18,6 +18,7 @@ pub struct CpuInfo {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct GpuInfo {
+    pub identity: String,
     pub name: String,
     pub vendor: String,
     pub vram_bytes: Option<u64>,
@@ -158,19 +159,30 @@ fn detect_gpus(ov: &Overrides) -> Vec<GpuInfo> {
             if name.is_empty() || is_virtual_adapter(&name) {
                 continue;
             }
-            out.push(make_gpu(name, vendor, g.total_memory()));
+            let identity = gpu_identity(g.pci(), &vendor, &name);
+            out.push(make_gpu(identity, name, vendor, g.total_memory()));
         }
     }
     if let Some(forced) = &ov.gpu {
-        // Replace the best detected adapter (or add one) with the override.
-        let vram = out.iter().filter_map(|g| g.vram_bytes).max();
-        out.retain(|g| g.integrated);
-        out.insert(0, make_gpu(forced.clone(), String::new(), vram));
+        let target = out
+            .iter()
+            .enumerate()
+            .filter(|(_, gpu)| !gpu.integrated)
+            .max_by_key(|(_, gpu)| (gpu.score.unwrap_or(0), gpu.vram_bytes.unwrap_or(0)))
+            .map(|(index, _)| index);
+        if let Some(index) = target {
+            let identity = out[index].identity.clone();
+            let vendor = out[index].vendor.clone();
+            let vram = out[index].vram_bytes;
+            out[index] = make_gpu(identity, forced.clone(), vendor, vram);
+        } else {
+            out.insert(0, make_gpu(format!("manual:{}", forced.to_lowercase()), forced.clone(), String::new(), None));
+        }
     }
     out
 }
 
-fn make_gpu(name: String, vendor: String, vram: Option<u64>) -> GpuInfo {
+fn make_gpu(identity: String, name: String, vendor: String, vram: Option<u64>) -> GpuInfo {
     let m = db::db().gpu(&name);
     let lname = name.to_lowercase();
     let integrated = ["uhd graphics", "hd graphics", "iris", "vega 8", "vega 7", "radeon graphics", "680m", "780m", "890m", "apple"]
@@ -178,12 +190,21 @@ fn make_gpu(name: String, vendor: String, vram: Option<u64>) -> GpuInfo {
         .any(|k| lname.contains(k))
         || (lname.contains("radeon") && !lname.contains("rx") && !lname.contains("r9") && !lname.contains("pro"));
     GpuInfo {
+        identity,
         score: m.as_ref().map(|m| m.score),
         matched: m.map(|m| m.key),
         name,
         vendor,
         vram_bytes: vram.filter(|v| *v > 0),
         integrated,
+    }
+}
+
+pub fn gpu_identity(pci: &sysinfo::PCI, vendor: &str, model: &str) -> String {
+    if pci.domain == u32::MAX && pci.bus == 0xff && pci.device == 0xff && pci.function == 0xff {
+        format!("gpu:{}:{}", vendor.trim().to_lowercase(), model.trim().to_lowercase())
+    } else {
+        pci.to_string()
     }
 }
 
@@ -245,5 +266,13 @@ mod tests {
     fn estimate_is_sane() {
         assert!((80..=120).contains(&estimate_cpu_score(4.0, 6)));
         assert!(estimate_cpu_score(2.0, 2) < 40);
+    }
+
+    #[test]
+    fn gpu_identity_handles_invalid_apple_pci_addresses() {
+        let invalid = sysinfo::PCI { domain: u32::MAX, bus: 0xff, device: 0xff, function: 0xff };
+        assert_eq!(gpu_identity(&invalid, "Apple", "M3 Pro"), "gpu:apple:m3 pro");
+        let valid = sysinfo::PCI { domain: 0, bus: 3, device: 0, function: 0 };
+        assert_eq!(gpu_identity(&valid, "NVIDIA", "RTX 4070"), "0000:03:00.0");
     }
 }

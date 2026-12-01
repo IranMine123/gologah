@@ -8,12 +8,13 @@ use serde::Serialize;
 use std::time::Instant;
 use sysinfo::{Components, Disks, Gpus, System};
 
-#[derive(Serialize, Clone, Copy, Debug, Default)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct Sample {
     pub cpu_total: f32,
     pub cpu_max_core: f32,
     pub gpu_util: Option<f32>,
     pub vram_pct: Option<f32>,
+    pub gpu_identity: Option<String>,
     pub ram_pct: f32,
     pub swap_used_mb: f32,
     pub disk_busy_pct: Option<f32>,
@@ -46,6 +47,7 @@ pub struct Sampler {
     comps: Components,
     io: diskio::DiskIo,
     last: Instant,
+    selected_gpu: Option<String>,
 }
 
 impl Default for Sampler {
@@ -66,7 +68,12 @@ impl Sampler {
             comps: Components::new_with_refreshed_list().unwrap_or_else(|_| Components::new().expect("components")),
             io: diskio::DiskIo::new(),
             last: Instant::now(),
+            selected_gpu: None,
         }
+    }
+
+    pub fn set_selected_gpu(&mut self, identity: Option<String>) {
+        self.selected_gpu = identity;
     }
 
     pub fn sample(&mut self) -> Sample {
@@ -82,23 +89,30 @@ impl Sampler {
 
         let cpu_max_core = self.sys.cpus().iter().map(|c| c.usage()).fold(0.0, f32::max);
 
-        // Busiest real (non-virtual) GPU.
-        let (gpu_util, vram_pct) = self
-            .gpus
-            .as_ref()
-            .and_then(|gs| {
-                gs.iter()
-                    .filter_map(|g| {
-                        let u = g.usage()?;
-                        let v = match (g.used_memory(), g.total_memory()) {
-                            (Some(used), Some(tot)) if tot > 0 => Some(used as f32 / tot as f32 * 100.0),
-                            _ => None,
-                        };
-                        Some((u, v))
-                    })
-                    .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap())
-            })
-            .map_or((None, None), |(u, v)| (Some(u), v));
+        let selected_gpu = self.selected_gpu.as_deref();
+        let gpu_reading = self.gpus.as_ref().and_then(|gpus| {
+            let readings = gpus.iter().filter_map(|gpu| {
+                let model = gpu.model().unwrap_or_default();
+                let identity = crate::hw::gpu_identity(gpu.pci(), gpu.vendor().unwrap_or_default(), model);
+                let model = model.to_lowercase();
+                let virtual_adapter = ["llvmpipe", "microsoft basic", "virtualbox", "vmware", "virtio", "parsec", "qxl", "bochs"]
+                    .iter()
+                    .any(|token| model.contains(token));
+                if virtual_adapter {
+                    return None;
+                }
+                let usage = gpu.usage()?;
+                let memory = match (gpu.used_memory(), gpu.total_memory()) {
+                    (Some(used), Some(total)) if total > 0 => Some(used as f32 / total as f32 * 100.0),
+                    _ => None,
+                };
+                Some((identity, usage, memory))
+            }).collect();
+            select_gpu_reading(readings, selected_gpu)
+        });
+        let (gpu_identity, gpu_util, vram_pct) = gpu_reading
+            .map(|(identity, usage, memory)| (Some(identity), Some(usage), memory))
+            .unwrap_or((None, None, None));
 
         let bytes: u64 = self.disks.iter().map(|d| d.usage().read_bytes + d.usage().written_bytes).sum();
 
@@ -118,12 +132,24 @@ impl Sampler {
             cpu_max_core,
             gpu_util,
             vram_pct,
+            gpu_identity,
             ram_pct: self.sys.used_memory() as f32 / self.sys.total_memory().max(1) as f32 * 100.0,
             swap_used_mb: self.sys.used_swap() as f32 / 1_048_576.0,
             disk_busy_pct: self.io.busy_pct(),
             disk_mb_s: bytes as f32 / 1_048_576.0 / dt,
             cpu_temp,
         }
+    }
+}
+
+fn select_gpu_reading(
+    readings: Vec<(String, f32, Option<f32>)>,
+    selected: Option<&str>,
+) -> Option<(String, f32, Option<f32>)> {
+    if let Some(identity) = selected {
+        readings.into_iter().find(|(candidate, _, _)| candidate == identity)
+    } else {
+        readings.into_iter().max_by(|left, right| left.1.total_cmp(&right.1))
     }
 }
 
@@ -151,6 +177,7 @@ fn aggregate(samples: &[Sample], f: impl Fn(Box<dyn Iterator<Item = f32> + '_>) 
         cpu_max_core: col!(cpu_max_core).unwrap_or(0.0),
         gpu_util: col!(opt gpu_util),
         vram_pct: col!(opt vram_pct),
+        gpu_identity: None,
         ram_pct: col!(ram_pct).unwrap_or(0.0),
         swap_used_mb: col!(swap_used_mb).unwrap_or(0.0),
         disk_busy_pct: col!(opt disk_busy_pct),
@@ -324,5 +351,18 @@ mod tests {
         let a = s(40.0, 50.0, Some(60.0), 95.0);
         let d = diagnose(&a, &a, 0.0);
         assert!(d.iter().any(|x| x.component == Component::Ram && x.severity == Severity::Critical));
+    }
+
+    #[test]
+    fn selects_requested_gpu_or_busiest_gpu() {
+        let readings = vec![
+            ("integrated".into(), 24.0, Some(40.0)),
+            ("discrete".into(), 91.0, Some(75.0)),
+        ];
+        let selected = select_gpu_reading(readings.clone(), Some("integrated")).unwrap();
+        assert_eq!(selected.0, "integrated");
+        let automatic = select_gpu_reading(readings, None).unwrap();
+        assert_eq!(automatic.0, "discrete");
+        assert!(select_gpu_reading(vec![("integrated".into(), 24.0, None)], Some("missing")).is_none());
     }
 }

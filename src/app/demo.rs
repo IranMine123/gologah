@@ -83,6 +83,7 @@ fn fill(s: &mut State, tab: Tab, english: bool) {
         ram_bytes: 16 * gb - 600 * (1 << 20),
         swap_bytes: 4 * gb,
         gpus: vec![GpuInfo {
+            identity: "0000:01:00.0".into(),
             name: "NVIDIA GeForce RTX 4070".into(),
             vendor: "NVIDIA".into(),
             vram_bytes: Some(12 * gb),
@@ -105,6 +106,7 @@ fn fill(s: &mut State, tab: Tab, english: bool) {
                 cpu_max_core: 96.0 + 3.0 * (x * 0.5).sin(),
                 gpu_util: Some(68.0 + 6.0 * (x * 0.27).cos()),
                 vram_pct: Some(71.0),
+                gpu_identity: Some("0000:01:00.0".into()),
                 ram_pct: 74.0 + 2.0 * (x * 0.1).sin(),
                 swap_used_mb: 300.0,
                 disk_busy_pct: Some(4.0),

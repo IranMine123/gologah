@@ -1,7 +1,7 @@
 // "Games" page: installed (and database) games against this system.
 
 use super::{page, scroller};
-use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, card, pill};
+use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, button, card, pill};
 use crate::{GameFilter, GameRow, State, empty_note};
 use gologah::analyze::Component;
 use gologah::games::installed::InstalledGame;
@@ -48,7 +48,11 @@ pub fn view(s: &State, sys: &SystemInfo, p: &Pal) -> El {
         .child(rune::spacer())
         .child(summary);
 
-    let gpu = sys.primary_gpu().map(|g| g.name.as_str()).unwrap_or("?");
+    let gpu = if sys.gpus.is_empty() {
+        t("GPU شناسایی نشد", "No GPU detected").to_string()
+    } else {
+        sys.gpus.iter().map(|gpu| gpu.name.as_str()).collect::<Vec<_>>().join(" + ")
+    };
     let sys_line = text(format!("{} · {} · {:.0} GB RAM", sys.cpu.brand, gpu, sys.ram_gb()))
         .font(SMALL)
         .color(p.muted)
@@ -101,7 +105,13 @@ fn game_card(s: &State, r: &GameRow, sys: &SystemInfo, p: &Pal) -> El {
 
 fn fps_panel(s: &State, sys: &SystemInfo, game: &str, p: &Pal) -> El {
     let profile = &s.settings;
-    let gpu = sys.primary_gpu().map(|gpu| gpu.name.as_str()).unwrap_or("");
+    let selected_identity = s.storage.as_ref()
+        .and_then(|storage| storage.game_gpu_identity(game).ok().flatten());
+    let selected_gpu = match selected_identity.as_deref() {
+        Some(identity) => sys.gpus.iter().find(|gpu| gpu.identity == identity),
+        None => sys.primary_gpu(),
+    };
+    let gpu = selected_gpu.map(|gpu| gpu.name.as_str()).unwrap_or("");
     let query = FpsQuery {
         game_id: game,
         cpu_model: &sys.cpu.brand,
@@ -116,7 +126,14 @@ fn fps_panel(s: &State, sys: &SystemInfo, game: &str, p: &Pal) -> El {
     let profile_label = tf!("{}×{} · {} · {} {}", "{}×{} · {} · {} {}", profile.resolution_width, profile.resolution_height, profile.quality_preset, profile.upscaler, profile.upscaler_mode);
     let mut card = card(p).w_full()
         .child(text(t("برآورد FPS از بنچمارک‌های ثبت‌شده", "FPS estimate from recorded benchmarks")).font(H2).color(p.text))
+        .child(gpu_profile_picker(sys, game, selected_identity.as_deref(), p))
         .child(text(profile_label).font(SMALL).color(p.muted).dir(Direction::Ltr));
+    if selected_identity.is_some() && selected_gpu.is_none() {
+        card = card.child(text(t(
+            "GPU انتخاب‌شده دیگر متصل نیست؛ برای این پروفایل تخمین نمایش داده نمی‌شود.",
+            "The selected GPU is no longer detected, so this profile has no estimate.",
+        )).font(SMALL).color(p.warn).wrap());
+    }
     if let Some(result) = result {
         card = card
             .child(text(tf!("{}–{} FPS · معمولاً {} FPS", "{}–{} FPS · typical {} FPS", result.low.round(), result.high.round(), result.typical.round())).font(BODY_STRONG).color(p.accent).dir(Direction::Ltr))
@@ -129,6 +146,50 @@ fn fps_panel(s: &State, sys: &SystemInfo, game: &str, p: &Pal) -> El {
         )).font(SMALL).color(p.muted).wrap());
     }
     card
+}
+
+fn gpu_profile_picker(sys: &SystemInfo, game: &str, selected: Option<&str>, p: &Pal) -> El {
+    let game_id = game.to_string();
+    let game_name = game.to_string();
+    let mut controls = row().w_full().gap(8.0).flex_wrap()
+        .child(button(
+            p,
+            "game-gpu-auto",
+            t("خودکار", "Auto"),
+            selected.is_none(),
+        ).on_press(move |s: &mut State| {
+            crate::set_game_gpu(s, game_id.clone(), game_name.clone(), None)
+        }));
+    for gpu in &sys.gpus {
+        let identity = gpu.identity.clone();
+        let game_id = game.to_string();
+        let game_name = game.to_string();
+        let label = format!("{} · {}", gpu.vendor, gpu.name);
+        let active = selected == Some(identity.as_str());
+        controls = controls.child(
+            rune::el().key(format!("game-gpu-{game}-{identity}"))
+                .role("button")
+                .label(label.clone())
+                .focusable(true)
+                .px(16.0)
+                .py(7.0)
+                .radius(8.0)
+                .fill(if active { p.accent } else { p.card })
+                .border(1.0, if active { p.accent } else { p.border })
+                .hover_fill(if active { p.accent } else { p.accent_soft })
+                .child(text(label).font(SMALL_STRONG).color(if active { p.bg } else { p.text }).dir(Direction::Ltr))
+                .on_press(move |s: &mut State| {
+                    crate::set_game_gpu(s, game_id.clone(), game_name.clone(), Some(identity.clone()))
+                }),
+        );
+    }
+    col().w_full().gap(4.0)
+        .child(text(t("GPU این پروفایل", "GPU for this profile")).font(SMALL_STRONG).color(p.muted))
+        .child(text(t(
+            "فقط برای تطبیق تخمین‌هاست؛ جابه‌جایی واقعی GPU را از تنظیمات درایور سیستم انجام دهید.",
+            "This only selects benchmark matching. Change the actual game GPU in your system or driver settings.",
+        )).font(SMALL).color(p.muted).wrap())
+        .child(controls)
 }
 
 // One game's verdict, per-part status chips and, when `open`, the

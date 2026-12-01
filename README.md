@@ -32,11 +32,13 @@
 
 ## Features
 
-- **Hardware detection:** CPU (model, cores, threads), GPU with VRAM, RAM, swap, and disks (SSD or HDD).
+- **Hardware detection:** CPU (model, cores, threads), all detected GPUs with stable adapter identities and VRAM, RAM, swap, and disks (SSD or HDD).
 - **Bottleneck analysis:** CPU/GPU balance, RAM and VRAM shortage, core count, mechanical or nearly full disks, and the graphics preset to expect at 1080p.
-- **Live monitor:** samples CPU (total and busiest core), GPU, VRAM, RAM, disk activity and CPU temperature every second. It draws a 90-second chart and diagnoses the bottleneck from the last 30 seconds.
+- **Live monitor:** samples CPU (total and busiest core), a selected GPU, VRAM, RAM, disk activity and CPU temperature every second. It draws a 90-second chart, diagnoses the bottleneck from the last 30 seconds, and can save sessions to local SQLite for CSV export and reports.
 - **Installed games:** finds **Steam** (all libraries) and **Epic Games** titles and compares your system with each game's official minimum and recommended specs.
-- **Steam search:** look up any game on the Steam store by name. Its requirements are fetched straight from Steam, so no API key is needed.
+- **Steam search:** look up any game on the Steam store by name. Requirements are fetched straight from Steam, cached locally with freshness details, and can be refreshed without losing the cached result on a network failure.
+- **Benchmarks and FPS estimates:** import and export source-attributed CPU/GPU and game observations. Estimates require an exact game, hardware and graphics profile match; the displayed range includes confidence and source dates.
+- **Hybrid GPU profiles:** choose a telemetry adapter and a per-game GPU for benchmark matching. System or driver graphics preferences still control which adapter actually runs each game.
 - **HTML report:** all results in one shareable file, with the Vazirmatn font embedded, right-to-left support and a dark mode.
 - **Persistent settings:** language, manual CPU/GPU model and an extra games file are remembered between runs.
 
@@ -141,9 +143,11 @@ Leave the app open while you play. Current usage is shown with a 90-second chart
 - you are **CPU-bound** (including when only one core is maxed out),
 - or RAM, VRAM, disk or CPU temperature is limiting you.
 
+Choose **Auto · busiest** to follow the adapter with the highest reported load, or select a detected GPU. Start a recording session to keep its samples in the local database; saved sessions can be reviewed and exported as CSV. The GPU choice controls telemetry and history labels. Use your operating system or driver settings to assign a game to an adapter.
+
 ### 3. Games
 
-Lists installed games and the games in the built-in database. Each game shows its overall verdict, the limiting part, and the expected quality (for example "Low · ~30 FPS @1080p"). Click a game to open a part-by-part comparison against the minimum and recommended specs.
+Lists installed games and the games in the built-in database. Each game shows its overall verdict, the limiting part, and the expected quality (for example "Low · ~30 FPS @1080p"). Click a game to open a part-by-part comparison against the minimum and recommended specs. Select the GPU profile to match FPS observations; the app only displays an estimate when the imported records match the game, hardware and settings exactly.
 
 | Verdict | Meaning |
 |---|---|
@@ -161,6 +165,9 @@ Type a game name (English names work best) and press Enter. Pick a game from the
 
 - **Hardware detection:** if the CPU or GPU was detected wrongly, type the model (for example `i5-12400` or `RTX 3060`) and click **Apply and detect again**. **Back to automatic** clears it.
 - **More games:** add a JSON file with your own games. The format is described in [Adding games](#adding-games).
+- **FPS profile:** select the resolution, quality, upscaler and mode used to match imported benchmark observations.
+- **Benchmark data:** import or export JSON bundles with source details and review saved component scores.
+- **Monitor history:** set how long completed sessions stay in local SQLite, or keep them indefinitely.
 
 Settings are stored in:
 

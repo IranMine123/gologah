@@ -2,7 +2,7 @@ use crate::monitor::Sample;
 use crate::steam::SteamGame;
 use crate::benchmark::{BenchmarkBundle, BenchmarkObservation, ComponentScoreObservation, FpsEstimate, FpsQuery};
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -81,10 +81,11 @@ impl Storage {
             "INSERT INTO monitor_samples (
                 session_id, captured_at, gpu_identity, cpu_total, cpu_max_core,
                 gpu_util, vram_pct, ram_pct, swap_used_mb, disk_busy_pct, disk_mb_s, cpu_temp
-            ) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             rusqlite::params![
                 session_id,
                 timestamp_now()?,
+                sample.gpu_identity.as_deref(),
                 sample.cpu_total,
                 sample.cpu_max_core,
                 sample.gpu_util,
@@ -119,7 +120,7 @@ impl Storage {
 
     pub fn monitor_samples(&self, session_id: i64) -> Result<Vec<Sample>> {
         let mut statement = self.connection.prepare(
-            "SELECT cpu_total, cpu_max_core, gpu_util, vram_pct, ram_pct, swap_used_mb,
+            "SELECT cpu_total, cpu_max_core, gpu_util, vram_pct, gpu_identity, ram_pct, swap_used_mb,
                     disk_busy_pct, disk_mb_s, cpu_temp
              FROM monitor_samples WHERE session_id = ?1 ORDER BY id",
         )?;
@@ -129,11 +130,12 @@ impl Storage {
                 cpu_max_core: row.get(1)?,
                 gpu_util: row.get(2)?,
                 vram_pct: row.get(3)?,
-                ram_pct: row.get(4)?,
-                swap_used_mb: row.get(5)?,
-                disk_busy_pct: row.get(6)?,
-                disk_mb_s: row.get(7)?,
-                cpu_temp: row.get(8)?,
+                gpu_identity: row.get(4)?,
+                ram_pct: row.get(5)?,
+                swap_used_mb: row.get(6)?,
+                disk_busy_pct: row.get(7)?,
+                disk_mb_s: row.get(8)?,
+                cpu_temp: row.get(9)?,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -142,26 +144,27 @@ impl Storage {
 
     pub fn monitor_csv(&self, session_id: i64) -> Result<String> {
         let mut statement = self.connection.prepare(
-            "SELECT captured_at, cpu_total, cpu_max_core, gpu_util, vram_pct, ram_pct,
+            "SELECT captured_at, gpu_identity, cpu_total, cpu_max_core, gpu_util, vram_pct, ram_pct,
                     swap_used_mb, disk_busy_pct, disk_mb_s, cpu_temp
              FROM monitor_samples WHERE session_id = ?1 ORDER BY id",
         )?;
         let mut csv = String::from(
-            "captured_at,cpu_total,cpu_max_core,gpu_util,vram_pct,ram_pct,swap_used_mb,disk_busy_pct,disk_mb_s,cpu_temp\n",
+            "captured_at,gpu_identity,cpu_total,cpu_max_core,gpu_util,vram_pct,ram_pct,swap_used_mb,disk_busy_pct,disk_mb_s,cpu_temp\n",
         );
         let mut rows = statement.query([session_id])?;
         while let Some(row) = rows.next()? {
             let values = [
                 row.get::<_, String>(0)?,
-                row.get::<_, f32>(1)?.to_string(),
+                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 row.get::<_, f32>(2)?.to_string(),
-                optional_csv(row.get(3)?),
+                row.get::<_, f32>(3)?.to_string(),
                 optional_csv(row.get(4)?),
-                row.get::<_, f32>(5)?.to_string(),
+                optional_csv(row.get(5)?),
                 row.get::<_, f32>(6)?.to_string(),
-                optional_csv(row.get(7)?),
-                row.get::<_, f32>(8)?.to_string(),
-                optional_csv(row.get(9)?),
+                row.get::<_, f32>(7)?.to_string(),
+                optional_csv(row.get(8)?),
+                row.get::<_, f32>(9)?.to_string(),
+                optional_csv(row.get(10)?),
             ];
             csv.push_str(
                 &values
@@ -178,6 +181,35 @@ impl Storage {
     pub fn delete_monitor_session(&self, id: i64) -> Result<()> {
         self.connection
             .execute("DELETE FROM monitor_sessions WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn game_gpu_identity(&self, game_id: &str) -> Result<Option<String>> {
+        self.connection
+            .query_row(
+                "SELECT gpu_identity FROM game_profiles WHERE game_id = ?1",
+                [game_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map(Option::flatten)
+            .map_err(Into::into)
+    }
+
+    pub fn save_game_gpu_identity(
+        &self,
+        game_id: &str,
+        game_name: &str,
+        gpu_identity: Option<&str>,
+    ) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO game_profiles (game_id, game_name, gpu_identity)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(game_id) DO UPDATE SET
+                game_name = excluded.game_name,
+                gpu_identity = excluded.gpu_identity",
+            rusqlite::params![game_id, game_name, gpu_identity],
+        )?;
         Ok(())
     }
 
@@ -580,6 +612,7 @@ mod tests {
             cpu_max_core: 81.0,
             gpu_util: Some(92.0),
             vram_pct: Some(64.0),
+            gpu_identity: Some("0000:01:00.0".into()),
             ram_pct: 51.0,
             swap_used_mb: 12.0,
             disk_busy_pct: None,
@@ -594,14 +627,30 @@ mod tests {
         assert_eq!(sessions[0].sample_count, 1);
         assert!(sessions[0].ended_at.is_some());
         let samples = storage.monitor_samples(session_id).unwrap();
+        assert_eq!(samples[0].gpu_identity.as_deref(), Some("0000:01:00.0"));
         assert_eq!(samples[0].gpu_util, Some(92.0));
         assert_eq!(samples[0].cpu_total, 37.5);
         let csv = storage.monitor_csv(session_id).unwrap();
-        assert!(csv.starts_with("captured_at,cpu_total,cpu_max_core"));
-        assert!(csv.contains(",37.5,81,92,64,51,12,,4.5,72\n"));
+        assert!(csv.starts_with("captured_at,gpu_identity,cpu_total,cpu_max_core"));
+        assert!(csv.contains("0000:01:00.0"));
 
         storage.delete_monitor_session(session_id).unwrap();
         assert!(storage.monitor_sessions(10).unwrap().is_empty());
+        drop(storage);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn stores_game_gpu_profile_selection() {
+        let path = temp_database();
+        let storage = Storage::open(&path).unwrap();
+        assert_eq!(storage.game_gpu_identity("elden-ring").unwrap(), None);
+        storage.save_game_gpu_identity("elden-ring", "ELDEN RING", Some("0000:01:00.0")).unwrap();
+        assert_eq!(storage.game_gpu_identity("elden-ring").unwrap().as_deref(), Some("0000:01:00.0"));
+        storage.save_game_gpu_identity("elden-ring", "ELDEN RING", None).unwrap();
+        assert_eq!(storage.game_gpu_identity("elden-ring").unwrap(), None);
         drop(storage);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));

@@ -24,6 +24,7 @@ use rune::{AppSpec, Cx, Direction, El, Image, ImageCache, SurfaceFit, TextEdit, 
 use rune_kit::{Kit, Select, SelectAppearance};
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use style::{BODY, H1, SMALL, SMALL_STRONG, pal};
 use gologah::storage::{MonitorSession, Storage};
@@ -109,12 +110,14 @@ pub struct State {
     pub monitor_sessions: Vec<MonitorSession>,
     pub active_session: Option<i64>,
     pub selected_session: Option<i64>,
+    monitor_gpu_signal: Arc<Mutex<Option<String>>>,
     scan_rx: Option<Receiver<Scan>>,
     sample_rx: Option<Receiver<Sample>>,
 }
 
 fn init() -> State {
     let settings = settings::load();
+    let monitor_gpu_signal = Arc::new(Mutex::new(settings.monitor_gpu_identity.clone()));
     i18n::set_lang(if settings.english { Lang::En } else { Lang::Fa });
     State {
         english: settings.english,
@@ -148,6 +151,7 @@ fn init() -> State {
         monitor_sessions: Vec::new(),
         active_session: None,
         selected_session: None,
+        monitor_gpu_signal,
         scan_rx: None,
         sample_rx: None,
     }
@@ -177,12 +181,18 @@ fn setup(s: &mut State, wake: Waker) {
     s.waker = Some(wake.clone());
     start_scan(s);
     let (sample_tx, sample_rx) = channel();
+    let monitor_gpu_signal = s.monitor_gpu_signal.clone();
     std::thread::spawn(move || {
         let mut sampler = Sampler::new();
         std::thread::sleep(Duration::from_millis(400));
         sampler.sample(); // baseline for CPU deltas
         loop {
             std::thread::sleep(Duration::from_secs(1));
+            let selected_gpu = monitor_gpu_signal
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            sampler.set_selected_gpu(selected_gpu);
             if sample_tx.send(sampler.sample()).is_err() {
                 break; // window closed
             }
@@ -238,7 +248,7 @@ pub fn save_report(s: &State, path: &Path) -> std::io::Result<()> {
     };
     let evaluations: Vec<_> = s.games.iter().map(|g| (g.eval.clone(), g.installed.as_ref())).collect();
     let unknown: Vec<&InstalledGame> = s.unknown_installed.iter().collect();
-    let samples: Vec<Sample> = s.history.iter().copied().collect();
+    let samples: Vec<Sample> = s.history.iter().cloned().collect();
     let summary = (samples.len() >= 3).then(|| monitor::summarize(&samples));
     let html = gologah::report::render(&gologah::report::ReportInput {
         sys,
@@ -418,6 +428,32 @@ pub fn set_fps_upscaler(s: &mut State, upscaler: &'static str, mode: &'static st
     persist(s);
 }
 
+pub fn set_monitor_gpu(s: &mut State, identity: Option<String>) {
+    s.settings.monitor_gpu_identity = identity.clone();
+    *s.monitor_gpu_signal
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = identity;
+    persist(s);
+}
+
+pub fn set_game_gpu(s: &mut State, game_id: String, game_name: String, identity: Option<String>) {
+    let result = s
+        .storage
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("local database is unavailable"))
+        .and_then(|storage| {
+            storage.save_game_gpu_identity(&game_id, &game_name, identity.as_deref())
+        });
+    match result {
+        Ok(()) => s.notice = Some(Notice {
+            ok: true,
+            text: t("GPU پروفایل بازی ذخیره شد", "Game GPU profile saved").into(),
+            open: None,
+        }),
+        Err(e) => s.notice = Some(Notice { ok: false, text: e.to_string(), open: None }),
+    }
+}
+
 pub fn import_benchmarks_file(s: &mut State, path: &Path) {
     let result = std::fs::read_to_string(path)
         .map_err(anyhow::Error::from)
@@ -524,7 +560,7 @@ pub fn refresh_diagnoses(s: &mut State) {
         s.diagnoses.clear();
         return;
     }
-    let window: Vec<Sample> = s.history.iter().skip(n.saturating_sub(DIAG_WINDOW)).copied().collect();
+    let window: Vec<Sample> = s.history.iter().skip(n.saturating_sub(DIAG_WINDOW)).cloned().collect();
     s.diagnoses = monitor::summarize(&window).diagnoses;
 }
 

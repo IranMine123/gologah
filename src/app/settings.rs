@@ -19,6 +19,7 @@ pub struct Settings {
     pub games_file: Option<PathBuf>,
     #[serde(default = "default_monitor_retention_days")]
     pub monitor_retention_days: u16,
+    pub monitor_gpu_identity: Option<String>,
     pub resolution_width: u32,
     pub resolution_height: u32,
     pub quality_preset: String,
@@ -34,6 +35,7 @@ impl Default for Settings {
             gpu: None,
             games_file: None,
             monitor_retention_days: default_monitor_retention_days(),
+            monitor_gpu_identity: None,
             resolution_width: 1920,
             resolution_height: 1080,
             quality_preset: "High".into(),
@@ -109,5 +111,6 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"english":true}"#).unwrap();
         assert!(s.english && s.cpu.is_none() && s.games_file.is_none());
         assert_eq!(s.monitor_retention_days, 90);
+        assert!(s.monitor_gpu_identity.is_none());
     }
 }

@@ -2,7 +2,7 @@
 
 use super::system::finding;
 use super::{page, scroller};
-use crate::style::{BODY_STRONG, H2, NUMBER, Pal, SMALL, card, sparkline};
+use crate::style::{BODY_STRONG, H2, NUMBER, Pal, SMALL, button, card, sparkline};
 use crate::{DIAG_WINDOW, State, empty_note};
 use gologah::i18n::t;
 use gologah::monitor::Sample;
@@ -31,6 +31,49 @@ pub fn view(s: &State, p: &Pal) -> El {
         .child(stat(p, t("مشغولی دیسک", "Disk busy"), pct(last.and_then(|x| x.disk_busy_pct))))
         .child(stat(p, t("سرعت دیسک", "Disk I/O"), last.map(|x| format!("{:.1} MB/s", x.disk_mb_s)).unwrap_or_else(|| "—".into())))
         .child(stat(p, t("دمای پردازنده", "CPU temp"), last.and_then(|x| x.cpu_temp).map(|v| format!("{v:.0}°C")).unwrap_or_else(|| "—".into())));
+
+    let selected_gpu_exists = s.sys.as_ref().is_none_or(|system| {
+        s.settings.monitor_gpu_identity.as_deref().is_none_or(|identity| {
+            system.gpus.iter().any(|gpu| gpu.identity == identity && !identity.starts_with("manual:"))
+        })
+    });
+    let gpu_controls = row().w_full().gap(8.0).flex_wrap()
+        .child(button(
+            p,
+            "monitor-gpu-auto",
+            t("خودکار · فعال‌ترین", "Auto · busiest"),
+            s.settings.monitor_gpu_identity.is_none(),
+        ).on_press(|s: &mut State| crate::set_monitor_gpu(s, None)))
+        .children(s.sys.as_ref().into_iter().flat_map(|system| system.gpus.iter())
+            .filter(|gpu| !gpu.identity.starts_with("manual:"))
+            .map(|gpu| {
+            let identity = gpu.identity.clone();
+            let active = s.settings.monitor_gpu_identity.as_deref() == Some(identity.as_str());
+            let label = format!("{} · {}", gpu.vendor, gpu.name);
+            rune::el().key(format!("monitor-gpu-{identity}"))
+                .role("button")
+                .label(label.clone())
+                .focusable(true)
+                .px(16.0)
+                .py(7.0)
+                .radius(8.0)
+                .fill(if active { p.accent } else { p.card })
+                .border(1.0, if active { p.accent } else { p.border })
+                .hover_fill(if active { p.accent } else { p.accent_soft })
+                .child(text(label).font(crate::style::SMALL_STRONG).color(if active { p.bg } else { p.text }).dir(rune::Direction::Ltr))
+                .on_press(move |s: &mut State| crate::set_monitor_gpu(s, Some(identity.clone())))
+        }));
+    let gpu_source = card(p).w_full()
+        .child(text(t("منبع پایش GPU", "GPU telemetry source")).font(H2).color(p.text))
+        .child(text(t(
+            "در حالت خودکار، آداپتر با بیشترین بار انتخاب می‌شود. انتخاب دستی برای پایش و تطبیق تخمین‌هاست؛ سیستم‌عامل همچنان GPU اجرای بازی را مدیریت می‌کند.",
+            "Auto tracks the busiest adapter. Manual selection changes telemetry and estimate matching; the operating system still chooses which GPU runs the game.",
+        )).font(SMALL).color(p.muted).wrap())
+        .child(gpu_controls)
+        .children((!selected_gpu_exists).then(|| text(t(
+            "GPU ذخیره‌شده دیگر شناسایی نمی‌شود؛ تا انتخاب دوباره، داده‌ی GPU خالی می‌ماند.",
+            "The saved GPU is no longer detected. GPU readings stay empty until you choose another adapter.",
+        )).font(SMALL).color(p.warn).wrap()));
 
     let recording = if s.active_session.is_some() {
         crate::style::button(p, "monitor-stop", t("توقف ضبط", "Stop recording"), false)
@@ -112,6 +155,7 @@ pub fn view(s: &State, p: &Pal) -> El {
             .child(row().w_full().gap(10.0).center_y().child(recording_status).child(recording))
             .child(hint)
             .child(metrics)
+            .child(gpu_source)
             .child(small)
             .child(sessions)
             .child(text(diag_title).font(H2).color(p.text))
