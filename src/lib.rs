@@ -10,3 +10,4 @@ pub mod monitor;
 pub mod report;
 pub mod steam;
 pub mod storage;
+pub mod update;

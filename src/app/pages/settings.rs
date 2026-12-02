@@ -3,7 +3,7 @@
 
 use super::{page, scroller};
 use crate::style::{BODY, H2, Pal, SMALL, SMALL_STRONG, banner, button, card};
-use crate::{State, apply_settings, settings, start_scan};
+use crate::{State, apply_settings, settings, start_scan, update_ui};
 use gologah::i18n::{ltr, t};
 use gologah::tf;
 use rune::{Direction, El, FileDialogOptions, Tx, col, row, text};
@@ -13,7 +13,7 @@ pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
     scroller(
         "settings-scroll",
         page("settings-page").child(hardware(s, p, kit)).child(games_file(s, p)).child(fps_profile(s, p))
-            .child(benchmark_data(s, p)).child(monitor_retention(s, p)).child(about(p)),
+            .child(benchmark_data(s, p)).child(monitor_retention(s, p)).child(updates(s, p)).child(about(p)),
     )
 }
 
@@ -216,6 +216,23 @@ fn games_file(s: &State, p: &Pal) -> El {
         }));
     }
     c.child(buttons)
+}
+
+fn updates(s: &State, p: &Pal) -> El {
+    card(p).w_full()
+        .child(title(
+            p,
+            t("به‌روزرسانی", "Updates"),
+            t(
+                "گلوگاه هنگام باز شدن، نسخه‌ی جدید را از گیت‌هاب بررسی می‌کند.",
+                "Gologah checks GitHub for a new version each time it starts.",
+            ),
+        ))
+        .child(
+            row().w_full().gap(12.0).center_y().flex_wrap()
+                .child(button(p, "update-check", t("بررسی به‌روزرسانی", "Check for updates"), false).on_press(|s: &mut State| update_ui::start_check(s, true)))
+                .child(update_ui::status_line(s, p)),
+        )
 }
 
 fn about(p: &Pal) -> El {

@@ -35,6 +35,10 @@ pub const SCENES: &[Scene] = &[
             open: Some(path),
         });
     }),
+    ("update", |s| update(s, false, false)),
+    ("update-en", |s| update(s, true, false)),
+    ("update-downloading", |s| update(s, false, true)),
+    ("update-downloading-en", |s| update(s, true, true)),
     ("language", |s| {
         fill(s, Tab::System, false);
         s.lang_open = true;
@@ -60,6 +64,31 @@ fn steam(s: &mut State, english: bool) {
     let hit = |id, name: &str| gologah::steam::SearchHit { id, name: name.into(), tiny_image: String::new() };
     s.steam.show(vec![hit(1245620, "ELDEN RING"), hit(2778580, "ELDEN RING NIGHTREIGN")], game);
     recompute(s);
+}
+
+// The update dialog over the System page, with a made-up release.
+fn update(s: &mut State, english: bool, downloading: bool) {
+    use crate::update_ui::Stage;
+    use gologah::update::{Asset, Release};
+    fill(s, Tab::System, english);
+    let size = 9_420_000;
+    let release = Release {
+        version: "1.1.0".into(),
+        page_url: "https://github.com/Rayiumir/gologah/releases/tag/v1.1.0".into(),
+        notes: gologah::i18n::t(
+            "اسکن سخت‌افزار سریع‌تر شد\nجست‌وجوی استیم برای نام‌های دارای نماد درست شد\nنمایش بهتر نمودار پایش زنده",
+            "Faster hardware scan\nFixed Steam search for names with symbols\nSmoother live monitor charts",
+        )
+        .into(),
+        asset: Some(Asset {
+            name: "gologah_1.1.0_amd64.deb".into(),
+            url: "https://github.com/Rayiumir/gologah/releases/download/v1.1.0/gologah_1.1.0_amd64.deb".into(),
+            size,
+            sha256: None,
+        }),
+    };
+    let stage = if downloading { Stage::Downloading { done: size * 64 / 100, total: size } } else { Stage::Available };
+    s.update.show_demo(release, stage);
 }
 
 fn fill(s: &mut State, tab: Tab, english: bool) {
