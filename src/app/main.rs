@@ -11,6 +11,7 @@ mod pages;
 mod settings;
 mod steam_ui;
 mod style;
+mod update_ui;
 
 use gologah::analyze::{self, Analysis};
 use gologah::games::{self, Evaluation, Game, installed::InstalledGame};
@@ -109,6 +110,7 @@ pub struct State {
     pub scanning: bool,
     pub db_error: Option<String>,
     pub notice: Option<Notice>,
+    pub update: update_ui::UpdateUi,
     pub storage: Option<Storage>,
     pub monitor_sessions: Vec<MonitorSession>,
     pub active_session: Option<i64>,
@@ -150,6 +152,7 @@ fn init() -> State {
         scanning: false,
         db_error: None,
         notice: None,
+        update: update_ui::UpdateUi::default(),
         storage: None,
         monitor_sessions: Vec::new(),
         active_session: None,
@@ -193,6 +196,8 @@ fn setup(s: &mut State, wake: Waker) {
     }
     s.waker = Some(wake.clone());
     start_scan(s);
+    std::thread::spawn(gologah::update::clean_scratch); // installer left by the last update
+    update_ui::start_check(s, false);
     let (sample_tx, sample_rx) = channel();
     let monitor_gpu_signal = s.monitor_gpu_signal.clone();
     std::thread::spawn(move || {
@@ -336,6 +341,7 @@ fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
         evaluate_steam(s);
     }
     changed |= steam_changed;
+    changed |= update_ui::drain(s, tx);
     let samples: Vec<Sample> = s
         .sample_rx
         .as_ref()
@@ -771,6 +777,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(header(s, &p, &kit, &mut layer))
         .children(s.notice.as_ref().map(|n| notice(n, &p)))
         .child(body.shrink().min_h(0.0));
+    update_ui::dialog(s, &p, &kit, &mut layer);
     rune_kit::root(base, layer)
 }
 

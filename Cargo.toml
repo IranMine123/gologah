@@ -38,6 +38,7 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 sysinfo = "0.40.4"
 time = { version = "0.3", features = ["formatting", "parsing"] }
 ureq = { version = "3.5.2", features = ["json"] }
+sha2 = "0.10"
 rune = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", features = ["native-file-dialog"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", default-features = false }
 

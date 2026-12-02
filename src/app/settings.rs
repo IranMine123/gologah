@@ -25,6 +25,10 @@ pub struct Settings {
     pub quality_preset: String,
     pub upscaler: String,
     pub upscaler_mode: String,
+    /// Version the user chose "Don't show again" for.
+    pub update_skipped_version: Option<String>,
+    /// Unix time before which the update pop-up stays quiet ("Remind me later").
+    pub update_remind_after: u64,
 }
 
 impl Default for Settings {
@@ -41,6 +45,8 @@ impl Default for Settings {
             quality_preset: "High".into(),
             upscaler: "Off".into(),
             upscaler_mode: "Native".into(),
+            update_skipped_version: None,
+            update_remind_after: 0,
         }
     }
 }
@@ -125,5 +131,6 @@ mod tests {
         assert!(s.english && s.cpu.is_none() && s.games_file.is_none());
         assert_eq!(s.monitor_retention_days, 90);
         assert!(s.monitor_gpu_identity.is_none());
+        assert_eq!((s.update_skipped_version, s.update_remind_after), (None, 0));
     }
 }
