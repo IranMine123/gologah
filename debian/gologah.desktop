@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Gologah
+Comment=Identify hardware bottlenecks and compare your PC with game requirements
+Exec=gologah
+Icon=gologah
+Terminal=false
+Categories=Game;Utility;
+StartupNotify=true
