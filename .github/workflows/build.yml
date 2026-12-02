@@ -61,6 +61,7 @@ jobs:
         with:
           name: gologah-linux-x86_64-deb
           path: dist/*.deb
+          archive: false
           if-no-files-found: error
           retention-days: 30
 
@@ -89,5 +90,6 @@ jobs:
         with:
           name: gologah-windows-x86_64-exe
           path: dist/*.exe
+          archive: false
           if-no-files-found: error
           retention-days: 30
