@@ -12,5 +12,11 @@ pub fn page(key: &'static str) -> El {
 }
 
 pub fn scroller(key: &'static str, content: El) -> El {
-    col().key(key).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content)
+    col()
+        .key(key)
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(content)
 }

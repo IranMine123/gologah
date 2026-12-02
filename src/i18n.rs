@@ -41,5 +41,9 @@ macro_rules! tf {
 // Wrap a left-to-right fragment (a path, a model name) in Unicode
 // directional isolates so it keeps its order inside Persian text.
 pub fn ltr(s: &str) -> String {
-    if is_en() { s.to_string() } else { format!("\u{2066}{s}\u{2069}") }
+    if is_en() {
+        s.to_string()
+    } else {
+        format!("\u{2066}{s}\u{2069}")
+    }
 }

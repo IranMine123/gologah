@@ -112,8 +112,12 @@ struct ApiAsset {
 // Is this file built for another CPU than `arch` (as in `std::env::consts::ARCH`)?
 fn other_arch(name: &str, arch: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    let arm = ["aarch64", "arm64", "armv7", "armhf"].iter().any(|t| name.contains(t));
-    let x86 = ["x86_64", "amd64", "x64", "win64"].iter().any(|t| name.contains(t));
+    let arm = ["aarch64", "arm64", "armv7", "armhf"]
+        .iter()
+        .any(|t| name.contains(t));
+    let x86 = ["x86_64", "amd64", "x64", "win64"]
+        .iter()
+        .any(|t| name.contains(t));
     match arch {
         "x86_64" => arm,
         "aarch64" => x86,
@@ -161,7 +165,12 @@ fn plain_notes(markdown: &str) -> String {
 
 // Read GitHub's "latest release" JSON. Returns `None` when it isn't newer than
 // `current`, or is a draft or pre-release.
-pub fn release_from_json(json: &str, current: &str, os: &str, arch: &str) -> Result<Option<Release>> {
+pub fn release_from_json(
+    json: &str,
+    current: &str,
+    os: &str,
+    arch: &str,
+) -> Result<Option<Release>> {
     let r: ApiRelease = serde_json::from_str(json).context("unexpected GitHub release response")?;
     if r.draft || r.prerelease || !is_newer(&r.tag_name, current) {
         return Ok(None);
@@ -173,7 +182,11 @@ pub fn release_from_json(json: &str, current: &str, os: &str, arch: &str) -> Res
         .filter_map(|a| installer_rank(&a.name, os, arch).map(|rank| (rank, a)))
         .min_by_key(|(rank, _)| *rank)
         .map(|(_, a)| Asset {
-            sha256: a.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase),
+            sha256: a
+                .digest
+                .as_deref()
+                .and_then(|d| d.strip_prefix("sha256:"))
+                .map(str::to_ascii_lowercase),
             name: a.name,
             url: a.browser_download_url,
             size: a.size,
@@ -201,7 +214,11 @@ fn agent(https_only: bool) -> ureq::Agent {
 // Ask GitHub for the latest release and return it when it's newer than this build.
 pub fn check(current: &str) -> Result<Option<Release>> {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let mut resp = match agent(true).get(url).header("Accept", "application/vnd.github+json").call() {
+    let mut resp = match agent(true)
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .call()
+    {
         Ok(r) => r,
         Err(ureq::Error::StatusCode(404)) => return Ok(None), // nothing published yet
         Err(e) => {
@@ -211,7 +228,10 @@ pub fn check(current: &str) -> Result<Option<Release>> {
             ));
         }
     };
-    let json = resp.body_mut().read_to_string().context("unreadable GitHub response")?;
+    let json = resp
+        .body_mut()
+        .read_to_string()
+        .context("unreadable GitHub response")?;
     release_from_json(&json, current, std::env::consts::OS, std::env::consts::ARCH)
 }
 
@@ -251,7 +271,9 @@ fn download_with(
     mut on_progress: impl FnMut(u64, u64),
 ) -> Result<Option<PathBuf>> {
     // Never let a name from the network choose where the file goes.
-    let name = Path::new(&asset.name).file_name().ok_or_else(|| anyhow!("invalid file name"))?;
+    let name = Path::new(&asset.name)
+        .file_name()
+        .ok_or_else(|| anyhow!("invalid file name"))?;
     std::fs::create_dir_all(dir)?;
     let target = dir.join(name);
     let part = dir.join(format!("{}.part", name.to_string_lossy()));
@@ -273,7 +295,9 @@ fn download_with(
             if cancel.load(Ordering::Relaxed) {
                 return Ok(false);
             }
-            let n = reader.read(&mut buf).context("the download was interrupted")?;
+            let n = reader
+                .read(&mut buf)
+                .context("the download was interrupted")?;
             if n == 0 {
                 return Ok(true);
             }
@@ -343,24 +367,35 @@ pub struct Plan {
 
 #[cfg(unix)]
 fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
+    std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
 }
 
 // The command that installs `installer` on this system.
 pub fn plan_for(installer: &Path, exe: &Path) -> Result<Plan> {
     let file = installer.to_string_lossy().into_owned();
-    let ext = installer.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = installer
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let relaunch = exe.to_path_buf();
     match (std::env::consts::OS, ext.as_str()) {
         ("windows", "msi") => Ok(Plan {
-            install: ["msiexec", "/i", &file, "/passive", "/norestart"].map(String::from).to_vec(),
+            install: ["msiexec", "/i", &file, "/passive", "/norestart"]
+                .map(String::from)
+                .to_vec(),
             elevate: true,
             relaunch,
         }),
         ("windows", "exe") => {
             let mut install = vec![file];
             install.extend(WINDOWS_EXE_ARGS.iter().map(|a| a.to_string()));
-            Ok(Plan { install, elevate: false, relaunch })
+            Ok(Plan {
+                install,
+                elevate: false,
+                relaunch,
+            })
         }
         #[cfg(unix)]
         ("linux", "deb") => {
@@ -371,8 +406,20 @@ pub fn plan_for(installer: &Path, exe: &Path) -> Result<Plan> {
                 ));
             }
             // apt resolves dependencies; the polkit dialog asks for the password.
-            let install = ["pkexec", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", &file];
-            Ok(Plan { install: install.map(String::from).to_vec(), elevate: false, relaunch })
+            let install = [
+                "pkexec",
+                "env",
+                "DEBIAN_FRONTEND=noninteractive",
+                "apt-get",
+                "install",
+                "-y",
+                &file,
+            ];
+            Ok(Plan {
+                install: install.map(String::from).to_vec(),
+                elevate: false,
+                relaunch,
+            })
         }
         _ => bail!(crate::i18n::t(
             "این نوع فایل روی این سیستم خودکار نصب نمی‌شود",
@@ -433,7 +480,14 @@ pub fn spawn_helper(plan: &Plan, pid: u32) -> std::io::Result<()> {
         q(&plan.relaunch.to_string_lossy())
     );
     Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -444,7 +498,9 @@ pub fn spawn_helper(plan: &Plan, pid: u32) -> std::io::Result<()> {
 
 #[cfg(not(any(unix, windows)))]
 pub fn spawn_helper(_: &Plan, _: u32) -> std::io::Result<()> {
-    Err(std::io::Error::other("automatic updates are not supported on this system"))
+    Err(std::io::Error::other(
+        "automatic updates are not supported on this system",
+    ))
 }
 
 #[cfg(test)]
@@ -456,9 +512,7 @@ mod tests {
 
     // GitHub's "latest release" JSON; `extra` is one more asset (a JSON value) to add.
     fn payload(tag: &str, extra: Option<serde_json::Value>) -> String {
-        let asset = |name: &str, size: u64| {
-            serde_json::json!({ "name": name, "size": size, "browser_download_url": format!("{DL}/{tag}/{name}") })
-        };
+        let asset = |name: &str, size: u64| serde_json::json!({ "name": name, "size": size, "browser_download_url": format!("{DL}/{tag}/{name}") });
         let mut first = asset("gologah_1.1.0_amd64.deb", 9_420_000);
         first["digest"] = "sha256:ABCDEF".into();
         let mut assets = vec![
@@ -496,16 +550,30 @@ mod tests {
     #[test]
     fn picks_the_installer_for_each_system() {
         let json = payload("v1.1.0", None);
-        let pick = |os, arch| release_from_json(&json, "1.0.0", os, arch).unwrap().unwrap().asset.map(|a| a.name);
-        assert_eq!(pick("linux", "x86_64").as_deref(), Some("gologah_1.1.0_amd64.deb"));
-        assert_eq!(pick("linux", "aarch64").as_deref(), Some("gologah_1.1.0_arm64.deb"));
+        let pick = |os, arch| {
+            release_from_json(&json, "1.0.0", os, arch)
+                .unwrap()
+                .unwrap()
+                .asset
+                .map(|a| a.name)
+        };
+        assert_eq!(
+            pick("linux", "x86_64").as_deref(),
+            Some("gologah_1.1.0_amd64.deb")
+        );
+        assert_eq!(
+            pick("linux", "aarch64").as_deref(),
+            Some("gologah_1.1.0_arm64.deb")
+        );
         assert_eq!(pick("windows", "x86_64").as_deref(), Some("gologah.msi")); // .msi before .exe
         assert_eq!(pick("macos", "aarch64"), None);
     }
 
     #[test]
     fn release_details_are_read() {
-        let r = release_from_json(&payload("v1.1.0", None), "1.0.0", "linux", "x86_64").unwrap().unwrap();
+        let r = release_from_json(&payload("v1.1.0", None), "1.0.0", "linux", "x86_64")
+            .unwrap()
+            .unwrap();
         assert_eq!(r.version, "1.1.0");
         assert_eq!(r.notes, "What's new\nFaster scan\nSteam search fix");
         let a = r.asset.unwrap();
@@ -514,9 +582,17 @@ mod tests {
 
     #[test]
     fn nothing_to_offer_when_not_newer_or_not_final() {
-        assert!(release_from_json(&payload("v1.0.0", None), "1.0.0", "linux", "x86_64").unwrap().is_none());
+        assert!(
+            release_from_json(&payload("v1.0.0", None), "1.0.0", "linux", "x86_64")
+                .unwrap()
+                .is_none()
+        );
         let pre = payload("v2.0.0", None).replace(r#""prerelease":false"#, r#""prerelease":true"#);
-        assert!(release_from_json(&pre, "1.0.0", "linux", "x86_64").unwrap().is_none());
+        assert!(
+            release_from_json(&pre, "1.0.0", "linux", "x86_64")
+                .unwrap()
+                .is_none()
+        );
         assert!(release_from_json("not json", "1.0.0", "linux", "x86_64").is_err());
     }
 
@@ -525,8 +601,13 @@ mod tests {
         let evil = serde_json::json!({ "name": "gologah_9.deb", "size": 1,
             "browser_download_url": "https://evil.example/gologah_9.deb" });
         let json = payload("v1.1.0", Some(evil)).replace("gologah_1.1.0_amd64.deb", "x.txt");
-        let r = release_from_json(&json, "1.0.0", "linux", "x86_64").unwrap().unwrap();
-        assert!(r.asset.is_none(), "an installer from another host was accepted");
+        let r = release_from_json(&json, "1.0.0", "linux", "x86_64")
+            .unwrap()
+            .unwrap();
+        assert!(
+            r.asset.is_none(),
+            "an installer from another host was accepted"
+        );
     }
 
     // A one-shot HTTP server on localhost that sends `body`.
@@ -537,7 +618,10 @@ mod tests {
             let (mut sock, _) = listener.accept().unwrap();
             let mut req = [0u8; 2048];
             let _ = sock.read(&mut req);
-            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
             sock.write_all(head.as_bytes()).unwrap();
             for chunk in body.chunks(32 * 1024) {
                 let _ = sock.write_all(chunk);
@@ -548,7 +632,11 @@ mod tests {
     }
 
     fn local_agent() -> ureq::Agent {
-        ureq::Agent::config_builder().https_only(false).proxy(None).build().into()
+        ureq::Agent::config_builder()
+            .https_only(false)
+            .proxy(None)
+            .build()
+            .into()
     }
 
     fn temp(name: &str) -> PathBuf {
@@ -558,7 +646,12 @@ mod tests {
     }
 
     fn asset_for(body: &[u8], url: String) -> Asset {
-        Asset { name: "gologah.deb".into(), url, size: body.len() as u64, sha256: Some(hex(&Sha256::digest(body))) }
+        Asset {
+            name: "gologah.deb".into(),
+            url,
+            size: body.len() as u64,
+            sha256: Some(hex(&Sha256::digest(body))),
+        }
     }
 
     #[test]
@@ -567,14 +660,23 @@ mod tests {
         let asset = asset_for(&body, serve(body.clone()));
         let dir = temp("ok");
         let mut seen = Vec::new();
-        let path = download_with(&local_agent(), &asset, &dir, &AtomicBool::new(false), |d, t| seen.push((d, t)))
-            .unwrap()
-            .unwrap();
+        let path = download_with(
+            &local_agent(),
+            &asset,
+            &dir,
+            &AtomicBool::new(false),
+            |d, t| seen.push((d, t)),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), body);
         assert!(!dir.join("gologah.deb.part").exists());
         assert_eq!(seen.first(), Some(&(0, 300_000)));
         assert_eq!(seen.last(), Some(&(300_000, 300_000)));
-        assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "progress went backwards");
+        assert!(
+            seen.windows(2).all(|w| w[0].0 <= w[1].0),
+            "progress went backwards"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -584,9 +686,20 @@ mod tests {
         let mut asset = asset_for(&body, serve(body.clone()));
         asset.sha256 = Some("0".repeat(64));
         let dir = temp("bad");
-        let err = download_with(&local_agent(), &asset, &dir, &AtomicBool::new(false), |_, _| {}).unwrap_err();
+        let err = download_with(
+            &local_agent(),
+            &asset,
+            &dir,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("SHA-256"), "{err}");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "a rejected file was left behind");
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            0,
+            "a rejected file was left behind"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -596,7 +709,16 @@ mod tests {
         let mut asset = asset_for(&body, serve(body.clone()));
         asset.size = 20_000;
         let dir = temp("short");
-        assert!(download_with(&local_agent(), &asset, &dir, &AtomicBool::new(false), |_, _| {}).is_err());
+        assert!(
+            download_with(
+                &local_agent(),
+                &asset,
+                &dir,
+                &AtomicBool::new(false),
+                |_, _| {}
+            )
+            .is_err()
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -623,7 +745,15 @@ mod tests {
         let mut asset = asset_for(&body, serve(body.clone()));
         asset.name = "../../escaped.deb".into();
         let dir = temp("escape");
-        let path = download_with(&local_agent(), &asset, &dir, &AtomicBool::new(false), |_, _| {}).unwrap().unwrap();
+        let path = download_with(
+            &local_agent(),
+            &asset,
+            &dir,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(path, dir.join("escaped.deb"));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -641,10 +771,16 @@ mod tests {
             std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
             p
         };
-        let installer = script("install.sh", &format!("echo installed:$1 >> {}", log.display()));
+        let installer = script(
+            "install.sh",
+            &format!("echo installed:$1 >> {}", log.display()),
+        );
         let app = script("app.sh", &format!("echo started >> {}", log.display()));
         // Stands in for the running app: the helper must wait until it is gone.
-        let mut running = std::process::Command::new("sleep").arg("1").spawn().unwrap();
+        let mut running = std::process::Command::new("sleep")
+            .arg("1")
+            .spawn()
+            .unwrap();
         let plan = Plan {
             install: vec![installer.to_string_lossy().into(), "pkg.deb".into()],
             elevate: false,
@@ -653,7 +789,10 @@ mod tests {
         let began = Instant::now();
         spawn_helper(&plan, running.id()).unwrap();
         std::thread::sleep(Duration::from_millis(300));
-        assert!(!log.exists(), "the installer ran while the app was still running");
+        assert!(
+            !log.exists(),
+            "the installer ran while the app was still running"
+        );
         running.wait().unwrap();
         for _ in 0..50 {
             if std::fs::read_to_string(&log).is_ok_and(|s| s.contains("started")) {
@@ -661,7 +800,10 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        assert_eq!(std::fs::read_to_string(&log).unwrap(), "installed:pkg.deb\nstarted\n");
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            "installed:pkg.deb\nstarted\n"
+        );
         assert!(began.elapsed() >= Duration::from_millis(900));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -676,7 +818,11 @@ mod tests {
         let app = dir.join("app.sh");
         std::fs::write(&app, format!("#!/bin/sh\ntouch {}\n", marker.display())).unwrap();
         std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let plan = Plan { install: vec!["false".into()], elevate: false, relaunch: app };
+        let plan = Plan {
+            install: vec!["false".into()],
+            elevate: false,
+            relaunch: app,
+        };
         spawn_helper(&plan, 0x7fff_fff0).unwrap(); // no such process: starts at once
         for _ in 0..50 {
             if marker.exists() {
@@ -691,7 +837,10 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn deb_install_goes_through_polkit_and_apt() {
-        let plan = plan_for(Path::new("/tmp/gologah-update/gologah.deb"), Path::new("/usr/bin/gologah"));
+        let plan = plan_for(
+            Path::new("/tmp/gologah-update/gologah.deb"),
+            Path::new("/usr/bin/gologah"),
+        );
         match plan {
             Ok(p) => {
                 assert_eq!(p.install[0], "pkexec");

@@ -57,7 +57,12 @@ pub struct Analysis {
 }
 
 fn f(severity: Severity, component: Component, title: String, advice: String) -> Finding {
-    Finding { severity, component, title, advice }
+    Finding {
+        severity,
+        component,
+        title,
+        advice,
+    }
 }
 
 pub fn analyze(s: &SystemInfo) -> Analysis {
@@ -67,7 +72,9 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
 
     let cpu_index = s.cpu.score as f32 / CPU_REF * 100.0;
     let gpu = s.primary_gpu();
-    let gpu_index = gpu.and_then(|g| g.score).map(|v| v as f32 / GPU_REF * 100.0);
+    let gpu_index = gpu
+        .and_then(|g| g.score)
+        .map(|v| v as f32 / GPU_REF * 100.0);
 
     if s.cpu.matched.is_none() {
         out.push(f(
@@ -85,14 +92,25 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
             Warn,
             Gpu,
             t("هیچ کارت گرافیکی شناسایی نشد.", "No GPU was detected.").into(),
-            t("درایور گرافیک را نصب کنید یا با --gpu \"RTX 3060\" مدل را مشخص کنید.", "Install the graphics driver or pass --gpu \"RTX 3060\".").into(),
+            t(
+                "درایور گرافیک را نصب کنید یا با --gpu \"RTX 3060\" مدل را مشخص کنید.",
+                "Install the graphics driver or pass --gpu \"RTX 3060\".",
+            )
+            .into(),
         )),
         (Some(g), None) => out.push(f(
             Warn,
             Gpu,
-            tf!("مدل کارت گرافیک «{}» در پایگاه‌داده نیست؛ مقایسه با بازی‌ها ممکن نیست.",
-                "GPU \"{}\" is not in the database; game comparisons are unavailable.", g.name),
-            t("با --gpu \"RTX 3060\" نام دقیق را بدهید.", "Pass the exact model with --gpu \"RTX 3060\".").into(),
+            tf!(
+                "مدل کارت گرافیک «{}» در پایگاه‌داده نیست؛ مقایسه با بازی‌ها ممکن نیست.",
+                "GPU \"{}\" is not in the database; game comparisons are unavailable.",
+                g.name
+            ),
+            t(
+                "با --gpu \"RTX 3060\" نام دقیق را بدهید.",
+                "Pass the exact model with --gpu \"RTX 3060\".",
+            )
+            .into(),
         )),
         (Some(_), Some(gi)) => {
             let ratio = gi / cpu_index.max(1.0);
@@ -118,7 +136,11 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
                 out.push(f(
                     Ok,
                     Balance,
-                    tf!("پردازنده و کارت گرافیک هم‌تراز هستند (نسبت ≈ {:.2}).", "CPU and GPU are well matched (ratio ≈ {:.2}).", ratio),
+                    tf!(
+                        "پردازنده و کارت گرافیک هم‌تراز هستند (نسبت ≈ {:.2}).",
+                        "CPU and GPU are well matched (ratio ≈ {:.2}).",
+                        ratio
+                    ),
                     String::new(),
                 ));
             }
@@ -126,57 +148,168 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
     }
 
     if let Some(g) = gpu
-        && g.integrated && s.gpus.iter().all(|x| x.integrated) {
-            out.push(f(
+        && g.integrated
+        && s.gpus.iter().all(|x| x.integrated)
+    {
+        out.push(f(
                 Critical,
                 Gpu,
                 tf!("فقط گرافیک مجتمع ({}) وجود دارد؛ بازی‌های سنگین روی این سیستم اجرا نمی‌شوند یا بسیار کند هستند.",
                     "Only integrated graphics ({}) present; demanding games will not run or will run very poorly.", g.name),
                 t("برای بازی، کارت گرافیک مجزا لازم است.", "A discrete graphics card is required for gaming.").into(),
             ));
-        }
+    }
 
     // VRAM
     if let Some(vram) = gpu.and_then(|g| if g.integrated { None } else { g.vram_bytes }) {
         let gb = crate::hw::gib(vram);
         let (sev, title) = if gb < 3.5 {
-            (Critical, tf!("حافظه گرافیک {:.0} گیگابایت است؛ بسیاری از بازی‌های جدید حداقل ۶ گیگ می‌خواهند.", "Only {:.0} GB VRAM; many new games require at least 6 GB.", gb))
+            (
+                Critical,
+                tf!(
+                    "حافظه گرافیک {:.0} گیگابایت است؛ بسیاری از بازی‌های جدید حداقل ۶ گیگ می‌خواهند.",
+                    "Only {:.0} GB VRAM; many new games require at least 6 GB.",
+                    gb
+                ),
+            )
         } else if gb < 5.5 {
-            (Warn, tf!("حافظه گرافیک {:.0} گیگابایت است؛ در بازی‌های جدید کیفیت بافت‌ها را باید پایین آورد.", "{:.0} GB VRAM; texture quality must be lowered in new games.", gb))
+            (
+                Warn,
+                tf!(
+                    "حافظه گرافیک {:.0} گیگابایت است؛ در بازی‌های جدید کیفیت بافت‌ها را باید پایین آورد.",
+                    "{:.0} GB VRAM; texture quality must be lowered in new games.",
+                    gb
+                ),
+            )
         } else if gb < 7.5 {
-            (Info, tf!("حافظه گرافیک {:.0} گیگابایت است؛ برای 1080p کافی است اما بافت‌های Ultra ممکن است لگ ایجاد کنند.", "{:.0} GB VRAM; fine for 1080p but Ultra textures may stutter.", gb))
+            (
+                Info,
+                tf!(
+                    "حافظه گرافیک {:.0} گیگابایت است؛ برای 1080p کافی است اما بافت‌های Ultra ممکن است لگ ایجاد کنند.",
+                    "{:.0} GB VRAM; fine for 1080p but Ultra textures may stutter.",
+                    gb
+                ),
+            )
         } else {
-            (Ok, tf!("حافظه گرافیک {:.0} گیگابایت — کافی.", "{:.0} GB VRAM — sufficient.", gb))
+            (
+                Ok,
+                tf!(
+                    "حافظه گرافیک {:.0} گیگابایت — کافی.",
+                    "{:.0} GB VRAM — sufficient.",
+                    gb
+                ),
+            )
         };
-        out.push(f(sev, Vram, title,
-            if sev >= Warn { t("کیفیت Textures را یک یا دو پله پایین بیاورید.", "Drop Texture quality by one or two steps.").into() } else { String::new() }));
+        out.push(f(
+            sev,
+            Vram,
+            title,
+            if sev >= Warn {
+                t(
+                    "کیفیت Textures را یک یا دو پله پایین بیاورید.",
+                    "Drop Texture quality by one or two steps.",
+                )
+                .into()
+            } else {
+                String::new()
+            },
+        ));
     }
 
     // CPU cores
     let cores = s.cpu.physical_cores;
     if cores < 4 {
-        out.push(f(Critical, Cpu, tf!("پردازنده فقط {} هسته فیزیکی دارد.", "The CPU has only {} physical cores.", cores),
-            t("بازی‌های امروزی حداقل ۴ و ترجیحاً ۶ هسته می‌خواهند.", "Modern games need at least 4, ideally 6 cores.").into()));
+        out.push(f(
+            Critical,
+            Cpu,
+            tf!(
+                "پردازنده فقط {} هسته فیزیکی دارد.",
+                "The CPU has only {} physical cores.",
+                cores
+            ),
+            t(
+                "بازی‌های امروزی حداقل ۴ و ترجیحاً ۶ هسته می‌خواهند.",
+                "Modern games need at least 4, ideally 6 cores.",
+            )
+            .into(),
+        ));
     } else if cores < 6 {
-        out.push(f(Warn, Cpu, tf!("پردازنده {} هسته فیزیکی دارد؛ در بازی‌های جهان‌باز ممکن است افت فریم و لگ ببینید.", "{} physical cores; open-world games may stutter.", cores),
-            t("برنامه‌های پس‌زمینه (مرورگر، دیسکورد) را هنگام بازی ببندید.", "Close background apps (browser, Discord) while gaming.").into()));
+        out.push(f(
+            Warn,
+            Cpu,
+            tf!(
+                "پردازنده {} هسته فیزیکی دارد؛ در بازی‌های جهان‌باز ممکن است افت فریم و لگ ببینید.",
+                "{} physical cores; open-world games may stutter.",
+                cores
+            ),
+            t(
+                "برنامه‌های پس‌زمینه (مرورگر، دیسکورد) را هنگام بازی ببندید.",
+                "Close background apps (browser, Discord) while gaming.",
+            )
+            .into(),
+        ));
     }
 
     // RAM
     let ram = s.ram_gb();
     let ram_r = ram.round();
     if ram < 7.5 {
-        out.push(f(Critical, Ram, tf!("رم سیستم {} گیگابایت است؛ زیر حداقل اکثر بازی‌ها.", "{} GB RAM; below most games' minimum.", ram_r),
-            t("حداقل به ۱۶ گیگابایت (دوکاناله) ارتقا دهید.", "Upgrade to at least 16 GB (dual channel).").into()));
+        out.push(f(
+            Critical,
+            Ram,
+            tf!(
+                "رم سیستم {} گیگابایت است؛ زیر حداقل اکثر بازی‌ها.",
+                "{} GB RAM; below most games' minimum.",
+                ram_r
+            ),
+            t(
+                "حداقل به ۱۶ گیگابایت (دوکاناله) ارتقا دهید.",
+                "Upgrade to at least 16 GB (dual channel).",
+            )
+            .into(),
+        ));
     } else if ram < 15.0 {
-        out.push(f(Warn, Ram, tf!("رم سیستم {} گیگابایت است؛ بازی‌های جدید ۱۶ گیگ پیشنهاد می‌کنند.", "{} GB RAM; new games recommend 16 GB.", ram_r),
-            t("ارتقا به ۱۶ گیگابایت دوکاناله لگ‌ها را کم می‌کند.", "Upgrading to 16 GB dual-channel reduces stutter.").into()));
+        out.push(f(
+            Warn,
+            Ram,
+            tf!(
+                "رم سیستم {} گیگابایت است؛ بازی‌های جدید ۱۶ گیگ پیشنهاد می‌کنند.",
+                "{} GB RAM; new games recommend 16 GB.",
+                ram_r
+            ),
+            t(
+                "ارتقا به ۱۶ گیگابایت دوکاناله لگ‌ها را کم می‌کند.",
+                "Upgrading to 16 GB dual-channel reduces stutter.",
+            )
+            .into(),
+        ));
     } else {
-        out.push(f(Ok, Ram, tf!("رم سیستم {} گیگابایت — کافی.", "{} GB RAM — sufficient.", ram_r), String::new()));
+        out.push(f(
+            Ok,
+            Ram,
+            tf!(
+                "رم سیستم {} گیگابایت — کافی.",
+                "{} GB RAM — sufficient.",
+                ram_r
+            ),
+            String::new(),
+        ));
     }
     if s.swap_bytes == 0 && ram < 15.0 {
-        out.push(f(Warn, Ram, t("حافظه مجازی (Swap/Pagefile) غیرفعال است.", "Swap/pagefile is disabled.").into(),
-            t("با رم کم، نبودِ حافظه مجازی باعث کرش بازی می‌شود؛ آن را فعال کنید.", "With little RAM this causes crashes; enable it.").into()));
+        out.push(f(
+            Warn,
+            Ram,
+            t(
+                "حافظه مجازی (Swap/Pagefile) غیرفعال است.",
+                "Swap/pagefile is disabled.",
+            )
+            .into(),
+            t(
+                "با رم کم، نبودِ حافظه مجازی باعث کرش بازی می‌شود؛ آن را فعال کنید.",
+                "With little RAM this causes crashes; enable it.",
+            )
+            .into(),
+        ));
     }
 
     // Storage
@@ -185,8 +318,16 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
             out.push(f(
                 if d.is_system { Warn } else { Info },
                 Storage,
-                tf!("درایو {} هارد مکانیکی (HDD) است.", "Drive {} is a mechanical hard disk (HDD).", crate::i18n::ltr(&d.mount)),
-                t("بازی‌ها روی HDD زمان لود طولانی و استاتر دارند؛ بازی‌ها را روی SSD نصب کنید.", "Games on an HDD load slowly and stutter; install them on an SSD.").into(),
+                tf!(
+                    "درایو {} هارد مکانیکی (HDD) است.",
+                    "Drive {} is a mechanical hard disk (HDD).",
+                    crate::i18n::ltr(&d.mount)
+                ),
+                t(
+                    "بازی‌ها روی HDD زمان لود طولانی و استاتر دارند؛ بازی‌ها را روی SSD نصب کنید.",
+                    "Games on an HDD load slowly and stutter; install them on an SSD.",
+                )
+                .into(),
             ));
         }
         let free_pct = d.available_bytes as f64 / d.total_bytes.max(1) as f64 * 100.0;
@@ -194,20 +335,36 @@ pub fn analyze(s: &SystemInfo) -> Analysis {
             out.push(f(
                 if free_pct < 5.0 { Critical } else { Warn },
                 Storage,
-                tf!("فضای خالی درایو {} فقط {:.0}٪ است.", "Drive {} has only {:.0}% free space.", crate::i18n::ltr(&d.mount), free_pct),
-                t("دیسک پر سرعت نوشتن را کم می‌کند و جایی برای آپدیت بازی‌ها نمی‌گذارد.", "A full disk slows writes and leaves no room for game updates.").into(),
+                tf!(
+                    "فضای خالی درایو {} فقط {:.0}٪ است.",
+                    "Drive {} has only {:.0}% free space.",
+                    crate::i18n::ltr(&d.mount),
+                    free_pct
+                ),
+                t(
+                    "دیسک پر سرعت نوشتن را کم می‌کند و جایی برای آپدیت بازی‌ها نمی‌گذارد.",
+                    "A full disk slows writes and leaves no room for game updates.",
+                )
+                .into(),
             ));
         }
     }
 
     out.sort_by_key(|x| std::cmp::Reverse(x.severity));
-    Analysis { cpu_index, gpu_index, tier: tier_name(gpu_index, cpu_index).into(), findings: out }
+    Analysis {
+        cpu_index,
+        gpu_index,
+        tier: tier_name(gpu_index, cpu_index).into(),
+        findings: out,
+    }
 }
 
 // Expected preset for current AAA games at 1080p, limited by the weaker of
 // CPU and GPU.
 fn tier_name(gpu_index: Option<f32>, cpu_index: f32) -> &'static str {
-    let Some(gi) = gpu_index else { return t("نامشخص", "Unknown") };
+    let Some(gi) = gpu_index else {
+        return t("نامشخص", "Unknown");
+    };
     let eff = gi.min(cpu_index * 1.1);
     if eff < 8.0 {
         t("خیلی ضعیف (فقط بازی‌های سبک)", "Very low (light games only)")

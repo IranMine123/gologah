@@ -3,9 +3,9 @@
 use crate::analyze::{Analysis, Severity};
 use crate::games::{Evaluation, Status, installed::InstalledGame};
 use crate::hw::SystemInfo;
+use crate::hw::gib;
 use crate::i18n::{is_en, t};
 use crate::monitor::{Sample, Summary};
-use crate::hw::gib;
 use std::fmt::Write;
 
 const VAZIR_REGULAR: &[u8] = include_bytes!("../assets/fonts/Vazirmatn-Regular.ttf");
@@ -16,7 +16,11 @@ fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         for i in 0..4 {
             if i <= chunk.len() {
@@ -41,7 +45,10 @@ fn font_faces() -> String {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn sev_class(s: Severity) -> &'static str {
@@ -72,7 +79,11 @@ pub struct ReportInput<'a> {
 }
 
 pub fn render(r: &ReportInput) -> String {
-    let (dir, lang) = if is_en() { ("ltr", "en") } else { ("rtl", "fa") };
+    let (dir, lang) = if is_en() {
+        ("ltr", "en")
+    } else {
+        ("rtl", "fa")
+    };
     let mut h = String::new();
     let _ = write!(
         h,
@@ -100,12 +111,27 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
     // System overview
     let s = r.sys;
     let gpu = s.primary_gpu();
-    let _ = write!(h, "<h2>{}</h2><div class=\"grid\">", t("مشخصات سیستم", "System"));
+    let _ = write!(
+        h,
+        "<h2>{}</h2><div class=\"grid\">",
+        t("مشخصات سیستم", "System")
+    );
     let mut tile = |k: &str, v: String| {
-        let _ = write!(h, r#"<div class="card"><div class="k">{}</div><div class="v ltr">{}</div></div>"#, esc(k), esc(&v));
+        let _ = write!(
+            h,
+            r#"<div class="card"><div class="k">{}</div><div class="v ltr">{}</div></div>"#,
+            esc(k),
+            esc(&v)
+        );
     };
     tile(t("سیستم‌عامل", "OS"), s.os.clone());
-    tile(t("پردازنده", "CPU"), format!("{} · {}C/{}T", s.cpu.brand, s.cpu.physical_cores, s.cpu.logical_cores));
+    tile(
+        t("پردازنده", "CPU"),
+        format!(
+            "{} · {}C/{}T",
+            s.cpu.brand, s.cpu.physical_cores, s.cpu.logical_cores
+        ),
+    );
     tile(
         t("کارت گرافیک", "GPU"),
         gpu.map(|g| match g.vram_bytes {
@@ -117,13 +143,30 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
     tile(t("رم", "RAM"), format!("{:.1} GB", s.ram_gb()));
     tile(
         t("دیسک سیستم", "System disk"),
-        s.system_disk().map(|d| format!("{} · {} · {:.0}/{:.0} GB free", d.mount, d.kind, gib(d.available_bytes), gib(d.total_bytes))).unwrap_or_default(),
+        s.system_disk()
+            .map(|d| {
+                format!(
+                    "{} · {} · {:.0}/{:.0} GB free",
+                    d.mount,
+                    d.kind,
+                    gib(d.available_bytes),
+                    gib(d.total_bytes)
+                )
+            })
+            .unwrap_or_default(),
     );
-    tile(t("سطح گرافیکی مورد انتظار (1080p)", "Expected preset (1080p)"), r.analysis.tier.clone());
+    tile(
+        t("سطح گرافیکی مورد انتظار (1080p)", "Expected preset (1080p)"),
+        r.analysis.tier.clone(),
+    );
     h.push_str("</div>");
 
     // Findings
-    let _ = write!(h, "<h2>{}</h2>", t("گلوگاه‌ها و هشدارها", "Gologah & warnings"));
+    let _ = write!(
+        h,
+        "<h2>{}</h2>",
+        t("گلوگاه‌ها و هشدارها", "Gologah & warnings")
+    );
     for f in &r.analysis.findings {
         let _ = write!(
             h,
@@ -131,12 +174,22 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
             c = sev_class(f.severity),
             comp = esc(f.component.label()),
             title = esc(&f.title),
-            adv = if f.advice.is_empty() { String::new() } else { format!(r#"<div class="mut">{}</div>"#, esc(&f.advice)) }
+            adv = if f.advice.is_empty() {
+                String::new()
+            } else {
+                format!(r#"<div class="mut">{}</div>"#, esc(&f.advice))
+            }
         );
     }
 
     if let Some(m) = r.monitor {
-        let _ = write!(h, "<h2>{} <span class=\"mut\">({} {})</span></h2>", t("نتیجه پایش زنده", "Live monitoring result"), m.samples, t("نمونه", "samples"));
+        let _ = write!(
+            h,
+            "<h2>{} <span class=\"mut\">({} {})</span></h2>",
+            t("نتیجه پایش زنده", "Live monitoring result"),
+            m.samples,
+            t("نمونه", "samples")
+        );
         if r.monitor_samples.len() > 1 {
             h.push_str(&monitor_chart(r.monitor_samples));
         }
@@ -167,7 +220,15 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
             e.checks
                 .iter()
                 .find(|x| x.component == c)
-                .map(|x| format!(r#"<span class="tag {}" title="{} | {}">{}</span>"#, status_class(x.status), esc(&x.need_min), esc(&x.need_rec), esc(x.status.label())))
+                .map(|x| {
+                    format!(
+                        r#"<span class="tag {}" title="{} | {}">{}</span>"#,
+                        status_class(x.status),
+                        esc(&x.need_min),
+                        esc(&x.need_rec),
+                        esc(x.status.label())
+                    )
+                })
                 .unwrap_or_else(|| "—".into())
         };
         use crate::analyze::Component::*;
@@ -175,7 +236,13 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
             h,
             r#"<tr><td><b>{name}</b>{inst}</td><td><span class="tag {vc}">{v}</span></td><td>{p}</td><td>{c}</td><td>{g}</td><td>{r}</td><td>{vr}</td><td>{lim}</td></tr>"#,
             name = esc(&e.game),
-            inst = inst.map(|i| format!(r#"<div class="mut">✓ {} · {:.0} GB</div>"#, i.source, gib(i.size_bytes))).unwrap_or_default(),
+            inst = inst
+                .map(|i| format!(
+                    r#"<div class="mut">✓ {} · {:.0} GB</div>"#,
+                    i.source,
+                    gib(i.size_bytes)
+                ))
+                .unwrap_or_default(),
             vc = status_class(e.verdict),
             v = esc(e.verdict.label()),
             p = esc(&e.preset),
@@ -183,7 +250,10 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
             g = cell(Gpu),
             r = cell(Ram),
             vr = cell(Vram),
-            lim = e.limiting.map(|l| esc(l.label())).unwrap_or_else(|| "—".into()),
+            lim = e
+                .limiting
+                .map(|l| esc(l.label()))
+                .unwrap_or_else(|| "—".into()),
         );
     }
     h.push_str("</tbody></table></div>");
@@ -192,11 +262,22 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
         let _ = write!(
             h,
             "<h2>{}</h2><div class=\"card\"><div class=\"mut\">{}</div><ul>",
-            t("بازی‌های نصب‌شده بدون اطلاعات سیستم مورد نیاز", "Installed games without requirement data"),
-            t("می‌توانید با فایل --db مشخصات آن‌ها را اضافه کنید.", "You can add their requirements with a --db file.")
+            t(
+                "بازی‌های نصب‌شده بدون اطلاعات سیستم مورد نیاز",
+                "Installed games without requirement data"
+            ),
+            t(
+                "می‌توانید با فایل --db مشخصات آن‌ها را اضافه کنید.",
+                "You can add their requirements with a --db file."
+            )
         );
         for g in r.unknown_installed {
-            let _ = write!(h, "<li>{} <span class=\"mut\">({})</span></li>", esc(&g.name), g.source);
+            let _ = write!(
+                h,
+                "<li>{} <span class=\"mut\">({})</span></li>",
+                esc(&g.name),
+                g.source
+            );
         }
         h.push_str("</ul></div>");
     }
@@ -214,19 +295,27 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
 
 fn monitor_chart(samples: &[Sample]) -> String {
     let polyline = |value: &dyn Fn(&Sample) -> Option<f32>| {
-        samples.iter().enumerate().filter_map(|(index, sample)| {
-            let value = value(sample)?;
-            let x = index as f32 * 900.0 / (samples.len() - 1) as f32 + 20.0;
-            let y = 180.0 - value.clamp(0.0, 100.0) * 1.5;
-            Some(format!("{x:.1},{y:.1}"))
-        }).collect::<Vec<_>>().join(" ")
+        samples
+            .iter()
+            .enumerate()
+            .filter_map(|(index, sample)| {
+                let value = value(sample)?;
+                let x = index as f32 * 900.0 / (samples.len() - 1) as f32 + 20.0;
+                let y = 180.0 - value.clamp(0.0, 100.0) * 1.5;
+                Some(format!("{x:.1},{y:.1}"))
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
     };
     let cpu = polyline(&|sample| Some(sample.cpu_total));
     let gpu = polyline(&|sample| sample.gpu_util);
     let ram = polyline(&|sample| Some(sample.ram_pct));
     format!(
         "<div class=\"card\"><svg viewBox=\"0 0 940 200\" role=\"img\" aria-label=\"{}\" style=\"width:100%;height:auto\"><polyline points=\"{cpu}\" fill=\"none\" stroke=\"#2b6cb0\" stroke-width=\"3\"/><polyline points=\"{gpu}\" fill=\"none\" stroke=\"#805ad5\" stroke-width=\"3\"/><polyline points=\"{ram}\" fill=\"none\" stroke=\"#1f8a4c\" stroke-width=\"3\"/></svg><div class=\"mut\">CPU · GPU · RAM</div></div>",
-        t("نمودار تاریخی مصرف قطعات", "Historical component utilization chart")
+        t(
+            "نمودار تاریخی مصرف قطعات",
+            "Historical component utilization chart"
+        )
     )
 }
 
@@ -247,8 +336,18 @@ mod tests {
     #[test]
     fn monitor_chart_contains_cpu_gpu_and_ram_series() {
         let samples = [
-            Sample { cpu_total: 20.0, gpu_util: Some(40.0), ram_pct: 60.0, ..Default::default() },
-            Sample { cpu_total: 80.0, gpu_util: Some(90.0), ram_pct: 70.0, ..Default::default() },
+            Sample {
+                cpu_total: 20.0,
+                gpu_util: Some(40.0),
+                ram_pct: 60.0,
+                ..Default::default()
+            },
+            Sample {
+                cpu_total: 80.0,
+                gpu_util: Some(90.0),
+                ram_pct: 70.0,
+                ..Default::default()
+            },
         ];
         let chart = super::monitor_chart(&samples);
         assert!(chart.contains("stroke=\"#2b6cb0\""));

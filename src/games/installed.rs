@@ -95,24 +95,38 @@ fn steam_library_dirs() -> Vec<PathBuf> {
 // Runtimes and redistributables that show up as "apps" but are not games.
 fn is_steam_tool(name: &str) -> bool {
     let n = name.to_lowercase();
-    ["proton", "steam linux runtime", "steamworks common", "redistributable", "steamvr", "dedicated server", "sdk"]
-        .iter()
-        .any(|k| n.contains(k))
+    [
+        "proton",
+        "steam linux runtime",
+        "steamworks common",
+        "redistributable",
+        "steamvr",
+        "dedicated server",
+        "sdk",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
 }
 
 fn steam_games() -> Vec<InstalledGame> {
     let mut out = Vec::new();
     for lib in steam_library_dirs() {
         let apps = lib.join("steamapps");
-        let Ok(entries) = fs::read_dir(&apps) else { continue };
+        let Ok(entries) = fs::read_dir(&apps) else {
+            continue;
+        };
         for e in entries.flatten() {
             let fname = e.file_name().to_string_lossy().to_string();
             if !(fname.starts_with("appmanifest_") && fname.ends_with(".acf")) {
                 continue;
             }
-            let Ok(src) = fs::read_to_string(e.path()) else { continue };
+            let Ok(src) = fs::read_to_string(e.path()) else {
+                continue;
+            };
             let p = vdf::pairs(&src);
-            let Some(name) = vdf::get(&p, "name") else { continue };
+            let Some(name) = vdf::get(&p, "name") else {
+                continue;
+            };
             if is_steam_tool(name) {
                 continue;
             }
@@ -121,8 +135,14 @@ fn steam_games() -> Vec<InstalledGame> {
                 name: name.to_string(),
                 source: "Steam",
                 steam_appid: vdf::get(&p, "appid").and_then(|v| v.parse().ok()),
-                size_bytes: vdf::get(&p, "sizeondisk").and_then(|v| v.parse().ok()).unwrap_or(0),
-                path: apps.join("common").join(installdir).to_string_lossy().to_string(),
+                size_bytes: vdf::get(&p, "sizeondisk")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0),
+                path: apps
+                    .join("common")
+                    .join(installdir)
+                    .to_string_lossy()
+                    .to_string(),
             });
         }
     }
@@ -132,25 +152,36 @@ fn steam_games() -> Vec<InstalledGame> {
 // Epic
 
 fn epic_games() -> Vec<InstalledGame> {
-    let Some(pd) = std::env::var_os("ProgramData") else { return Vec::new() };
+    let Some(pd) = std::env::var_os("ProgramData") else {
+        return Vec::new();
+    };
     let dir = Path::new(&pd).join(r"Epic\EpicGamesLauncher\Data\Manifests");
-    let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
     entries
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "item"))
         .filter_map(|e| {
-            let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
+            let v: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
             Some(InstalledGame {
                 name: v.get("DisplayName")?.as_str()?.to_string(),
                 source: "Epic",
                 steam_appid: None,
                 size_bytes: v.get("InstallSize").and_then(|s| s.as_u64()).unwrap_or(0),
-                path: v.get("InstallLocation").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                path: v
+                    .get("InstallLocation")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("")
+                    .to_string(),
             })
         })
         .collect()
 }
 
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
 }

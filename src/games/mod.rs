@@ -44,10 +44,14 @@ struct GameFile {
 // Built-in games, optionally extended/overridden by a user JSON file of the
 // same shape (entries with the same name replace built-ins).
 pub fn load(extra: Option<&Path>) -> Result<Vec<Game>> {
-    let mut games = serde_json::from_str::<GameFile>(GAMES_JSON).expect("embedded games.json is valid").games;
+    let mut games = serde_json::from_str::<GameFile>(GAMES_JSON)
+        .expect("embedded games.json is valid")
+        .games;
     if let Some(path) = extra {
-        let src = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let user: GameFile = serde_json::from_str(&src).with_context(|| format!("parsing {}", path.display()))?;
+        let src =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let user: GameFile =
+            serde_json::from_str(&src).with_context(|| format!("parsing {}", path.display()))?;
         for g in user.games {
             games.retain(|x| norm(&x.name) != norm(&g.name));
             games.push(g);
@@ -58,7 +62,10 @@ pub fn load(extra: Option<&Path>) -> Result<Vec<Game>> {
 }
 
 pub fn norm(name: &str) -> String {
-    name.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+    name.to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect()
 }
 
 pub fn find<'a>(games: &'a [Game], appid: Option<u32>, name: &str) -> Option<&'a Game> {
@@ -138,7 +145,14 @@ fn status_for(have: f32, min: f32, rec: Option<f32>) -> Status {
     }
 }
 
-fn check(component: Component, have: Option<f32>, min: Option<f32>, rec: Option<f32>, fmt: impl Fn(f32) -> String, have_label: String) -> Check {
+fn check(
+    component: Component,
+    have: Option<f32>,
+    min: Option<f32>,
+    rec: Option<f32>,
+    fmt: impl Fn(f32) -> String,
+    have_label: String,
+) -> Check {
     let (status, ratio) = match (have, min) {
         (Some(h), Some(m)) => (status_for(h, m, rec), Some(h / rec.unwrap_or(m).max(0.01))),
         _ => (Status::Unknown, None),
@@ -183,7 +197,8 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
         gpu_min.map(|v| v as f32),
         gpu_rec.map(|v| v as f32),
         |_| String::new(),
-        gpu.map(|g| g.matched.clone().unwrap_or_else(|| g.name.clone())).unwrap_or_else(|| "—".into()),
+        gpu.map(|g| g.matched.clone().unwrap_or_else(|| g.name.clone()))
+            .unwrap_or_else(|| "—".into()),
     ));
     if let Some(c) = checks.last_mut() {
         c.need_min = game.minimum.gpu.join(" / ");
@@ -201,7 +216,10 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
         format!("{:.0} GB", ram.round()),
     ));
 
-    let vram = gpu.filter(|g| !g.integrated).and_then(|g| g.vram_bytes).map(|b| crate::hw::gib(b) as f32);
+    let vram = gpu
+        .filter(|g| !g.integrated)
+        .and_then(|g| g.vram_bytes)
+        .map(|b| crate::hw::gib(b) as f32);
     if game.minimum.vram_gb > 0.0 {
         checks.push(check(
             Component::Vram,
@@ -209,7 +227,8 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
             Some(game.minimum.vram_gb),
             rec.map(|r| r.vram_gb).filter(|v| *v > 0.0),
             |v| format!("{v:.0} GB"),
-            vram.map(|v| format!("{v:.0} GB")).unwrap_or_else(|| "—".into()),
+            vram.map(|v| format!("{v:.0} GB"))
+                .unwrap_or_else(|| "—".into()),
         ));
     }
 
@@ -233,27 +252,68 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
             ratio: None,
         });
         if st == Status::Minimum {
-            notes.push(t("این بازی SSD لازم دارد؛ روی HDD با استاتر و لود طولانی اجرا می‌شود.", "This game requires an SSD; on an HDD expect stutter and long loads.").into());
+            notes.push(
+                t(
+                    "این بازی SSD لازم دارد؛ روی HDD با استاتر و لود طولانی اجرا می‌شود.",
+                    "This game requires an SSD; on an HDD expect stutter and long loads.",
+                )
+                .into(),
+            );
         }
     }
 
-    let known: Vec<&Check> = checks.iter().filter(|c| c.status != Status::Unknown).collect();
-    let verdict = known.iter().map(|c| c.status).min().unwrap_or(Status::Unknown);
+    let known: Vec<&Check> = checks
+        .iter()
+        .filter(|c| c.status != Status::Unknown)
+        .collect();
+    let verdict = known
+        .iter()
+        .map(|c| c.status)
+        .min()
+        .unwrap_or(Status::Unknown);
     let limiting = checks
         .iter()
-        .filter(|c| c.ratio.is_some() && matches!(c.component, Component::Cpu | Component::Gpu | Component::Ram | Component::Vram))
+        .filter(|c| {
+            c.ratio.is_some()
+                && matches!(
+                    c.component,
+                    Component::Cpu | Component::Gpu | Component::Ram | Component::Vram
+                )
+        })
         .min_by(|a, b| a.ratio.partial_cmp(&b.ratio).unwrap())
         .map(|c| c.component);
 
-    if checks.iter().any(|c| c.component == Component::Gpu && c.status == Status::Unknown) {
-        notes.push(t("کارت گرافیک شناسایی نشد؛ نتیجه ناقص است. از --gpu استفاده کنید.", "GPU not identified; result is incomplete. Use --gpu.").into());
+    if checks
+        .iter()
+        .any(|c| c.component == Component::Gpu && c.status == Status::Unknown)
+    {
+        notes.push(
+            t(
+                "کارت گرافیک شناسایی نشد؛ نتیجه ناقص است. از --gpu استفاده کنید.",
+                "GPU not identified; result is incomplete. Use --gpu.",
+            )
+            .into(),
+        );
     }
     if rec.is_none() {
-        notes.push(t("ناشر فقط حداقل سیستم را اعلام کرده است.", "The publisher lists only minimum requirements.").into());
+        notes.push(
+            t(
+                "ناشر فقط حداقل سیستم را اعلام کرده است.",
+                "The publisher lists only minimum requirements.",
+            )
+            .into(),
+        );
     }
 
     let preset = preset_for(&checks, verdict).to_string();
-    Evaluation { game: game.name.clone(), checks, verdict, preset, limiting, notes }
+    Evaluation {
+        game: game.name.clone(),
+        checks,
+        verdict,
+        preset,
+        limiting,
+        notes,
+    }
 }
 
 fn preset_for(checks: &[Check], verdict: Status) -> &'static str {
@@ -263,8 +323,13 @@ fn preset_for(checks: &[Check], verdict: Status) -> &'static str {
         Status::Unknown => t("نامشخص", "Unknown"),
         Status::BelowMinimum => t("اجرا نمی‌شود یا با مشکل جدی", "Won't run properly"),
         Status::Minimum => t("Low · ~30 FPS در 1080p", "Low · ~30 FPS @1080p"),
-        _ if ratio(Component::Gpu) >= 1.8 && ratio(Component::Cpu) >= 1.3 => t("Ultra · 1440p ممکن", "Ultra · 1440p viable"),
-        _ if ratio(Component::Gpu) >= 1.3 => t("High/Ultra · ~60 FPS در 1080p", "High/Ultra · ~60 FPS @1080p"),
+        _ if ratio(Component::Gpu) >= 1.8 && ratio(Component::Cpu) >= 1.3 => {
+            t("Ultra · 1440p ممکن", "Ultra · 1440p viable")
+        }
+        _ if ratio(Component::Gpu) >= 1.3 => t(
+            "High/Ultra · ~60 FPS در 1080p",
+            "High/Ultra · ~60 FPS @1080p",
+        ),
         _ => t("High · ~60 FPS در 1080p", "High · ~60 FPS @1080p"),
     }
 }

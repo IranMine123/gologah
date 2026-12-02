@@ -42,7 +42,10 @@ pub enum Check {
 }
 
 enum Msg {
-    Checked { manual: bool, result: Result<Option<Release>, String> },
+    Checked {
+        manual: bool,
+        result: Result<Option<Release>, String>,
+    },
     Progress(u64, u64),
     Downloaded(Result<Option<PathBuf>, String>),
 }
@@ -59,7 +62,14 @@ pub struct UpdateUi {
 impl Default for UpdateUi {
     fn default() -> Self {
         let (tx, rx) = channel();
-        Self { stage: Stage::Idle, check: Check::Idle, release: None, cancel: Arc::default(), tx, rx }
+        Self {
+            stage: Stage::Idle,
+            check: Check::Idle,
+            release: None,
+            cancel: Arc::default(),
+            tx,
+            rx,
+        }
     }
 }
 
@@ -72,7 +82,9 @@ impl UpdateUi {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 // Ask GitHub in the background. A start-up check is silent unless there's
@@ -102,7 +114,8 @@ pub fn drain(s: &mut State, tx: &mut Tx) -> bool {
                 s.update.check = Check::Idle;
                 match result {
                     Ok(Some(release)) => {
-                        let skipped = s.settings.update_skipped_version.as_deref() == Some(release.version.as_str());
+                        let skipped = s.settings.update_skipped_version.as_deref()
+                            == Some(release.version.as_str());
                         let snoozed = s.settings.update_remind_after > now();
                         if manual || !(skipped || snoozed) {
                             s.update.release = Some(release);
@@ -139,10 +152,15 @@ pub fn drain(s: &mut State, tx: &mut Tx) -> bool {
 
 pub fn update_now(s: &mut State) {
     let Some(wake) = s.waker.clone() else { return };
-    let Some(asset) = s.update.release.as_ref().and_then(|r| r.asset.clone()) else { return };
+    let Some(asset) = s.update.release.as_ref().and_then(|r| r.asset.clone()) else {
+        return;
+    };
     s.update.cancel = Arc::new(AtomicBool::new(false)); // a fresh flag, so an old thread can't see it reset
     let cancel = s.update.cancel.clone();
-    s.update.stage = Stage::Downloading { done: 0, total: asset.size };
+    s.update.stage = Stage::Downloading {
+        done: 0,
+        total: asset.size,
+    };
     let tx = s.update.tx.clone();
     std::thread::spawn(move || {
         let (progress_tx, progress_wake) = (tx.clone(), wake.clone());
@@ -199,7 +217,11 @@ fn close(s: &mut State) {
 }
 
 fn open_release_page(s: &mut State) {
-    let url = s.update.release.as_ref().map_or(update::RELEASES_URL, |r| r.page_url.as_str());
+    let url = s
+        .update
+        .release
+        .as_ref()
+        .map_or(update::RELEASES_URL, |r| r.page_url.as_str());
     if let Err(e) = crate::settings::open_path(std::path::Path::new(url)) {
         s.update.stage = Stage::Failed(e.to_string());
     }
@@ -214,20 +236,31 @@ pub fn dialog(s: &State, p: &Pal, kit: &Kit, layer: &mut Vec<El>) {
     if matches!(u.stage, Stage::Idle) {
         return;
     }
-    let version = u.release.as_ref().map(|r| r.version.as_str()).unwrap_or_default();
+    let version = u
+        .release
+        .as_ref()
+        .map(|r| r.version.as_str())
+        .unwrap_or_default();
     let versions = tf!(
         "نسخه‌ی {} منتشر شده است (نسخه‌ی شما {})",
         "Version {} is out (you have {})",
         ltr(version),
         ltr(env!("CARGO_PKG_VERSION"))
     );
-    let body = col()
-        .w_full()
-        .padding(16.0)
-        .gap(12.0)
-        .dir(if s.english { Direction::Ltr } else { Direction::Rtl });
+    let body = col().w_full().padding(16.0).gap(12.0).dir(if s.english {
+        Direction::Ltr
+    } else {
+        Direction::Rtl
+    });
     let buttons = || row().w_full().gap(8.0).flex_wrap();
-    let note = |msg: &str, color| text(msg).font(SMALL).color(color).wrap().w_full().dir(Direction::Auto);
+    let note = |msg: &str, color| {
+        text(msg)
+            .font(SMALL)
+            .color(color)
+            .wrap()
+            .w_full()
+            .dir(Direction::Auto)
+    };
 
     let (title, description, body, closable): (&str, String, El, bool) = match &u.stage {
         Stage::Available => {
@@ -235,17 +268,39 @@ pub fn dialog(s: &State, p: &Pal, kit: &Kit, layer: &mut Vec<El>) {
             let mut body = body;
             if let Some(r) = release.filter(|r| !r.notes.is_empty()) {
                 body = body.child(
-                    col().w_full().gap(6.0).padding(12.0).radius(8.0).fill(p.bg).border(1.0, p.border)
-                        .child(text(t("تغییرات این نسخه", "What's new")).font(SMALL_STRONG).color(p.muted))
-                        .child(text(&r.notes).font(SMALL).color(p.text).wrap().w_full().dir(Direction::Auto)),
+                    col()
+                        .w_full()
+                        .gap(6.0)
+                        .padding(12.0)
+                        .radius(8.0)
+                        .fill(p.bg)
+                        .border(1.0, p.border)
+                        .child(
+                            text(t("تغییرات این نسخه", "What's new"))
+                                .font(SMALL_STRONG)
+                                .color(p.muted),
+                        )
+                        .child(
+                            text(&r.notes)
+                                .font(SMALL)
+                                .color(p.text)
+                                .wrap()
+                                .w_full()
+                                .dir(Direction::Auto),
+                        ),
                 );
             }
             let asset = release.and_then(|r| r.asset.as_ref());
             let actions = match asset {
                 Some(a) => {
-                    body = body.child(note(&tf!("حجم دانلود: {}", "Download size: {}", ltr(&mb(a.size))), p.muted));
-                    buttons()
-                        .child(button(p, "update-now", t("به‌روزرسانی و نصب", "Update now"), true).on_press(update_now))
+                    body = body.child(note(
+                        &tf!("حجم دانلود: {}", "Download size: {}", ltr(&mb(a.size))),
+                        p.muted,
+                    ));
+                    buttons().child(
+                        button(p, "update-now", t("به‌روزرسانی و نصب", "Update now"), true)
+                            .on_press(update_now),
+                    )
                 }
                 None => {
                     body = body.child(note(
@@ -255,22 +310,57 @@ pub fn dialog(s: &State, p: &Pal, kit: &Kit, layer: &mut Vec<El>) {
                         ),
                         p.warn,
                     ));
-                    buttons().child(button(p, "update-page", t("باز کردن صفحه‌ی انتشار", "Open release page"), true).on_press(open_release_page))
+                    buttons().child(
+                        button(
+                            p,
+                            "update-page",
+                            t("باز کردن صفحه‌ی انتشار", "Open release page"),
+                            true,
+                        )
+                        .on_press(open_release_page),
+                    )
                 }
             };
             let actions = actions
-                .child(button(p, "update-later", t("بعداً یادآوری کن", "Remind me later"), false).on_press(remind_later))
-                .child(button(p, "update-skip", t("دیگر نشان نده", "Don't show again"), false).on_press(skip_version));
+                .child(
+                    button(
+                        p,
+                        "update-later",
+                        t("بعداً یادآوری کن", "Remind me later"),
+                        false,
+                    )
+                    .on_press(remind_later),
+                )
+                .child(
+                    button(
+                        p,
+                        "update-skip",
+                        t("دیگر نشان نده", "Don't show again"),
+                        false,
+                    )
+                    .on_press(skip_version),
+                );
             (
-                t("نسخه‌ی جدید گلوگاه آماده است", "A new version of Gologah is ready"),
+                t(
+                    "نسخه‌ی جدید گلوگاه آماده است",
+                    "A new version of Gologah is ready",
+                ),
                 versions,
                 body.child(actions),
                 true,
             )
         }
         Stage::Downloading { done, total } => {
-            let pct = if *total > 0 { (*done as f32 / *total as f32 * 100.0).min(100.0) } else { 0.0 };
-            let size = if *total > 0 { format!("{} / {}  ·  {:.0}%", mb(*done), mb(*total), pct) } else { mb(*done) };
+            let pct = if *total > 0 {
+                (*done as f32 / *total as f32 * 100.0).min(100.0)
+            } else {
+                0.0
+            };
+            let size = if *total > 0 {
+                format!("{} / {}  ·  {:.0}%", mb(*done), mb(*total), pct)
+            } else {
+                mb(*done)
+            };
             let body = body
                 .child(meter(p, pct, p.accent))
                 .child(text(size).font(SMALL_STRONG).color(p.text).dir(Direction::Ltr))
@@ -282,7 +372,12 @@ pub fn dialog(s: &State, p: &Pal, kit: &Kit, layer: &mut Vec<El>) {
                     p.muted,
                 ))
                 .child(buttons().child(button(p, "update-cancel", t("لغو", "Cancel"), false).on_press(cancel_download)));
-            (t("در حال دانلود به‌روزرسانی…", "Downloading the update…"), versions, body, false)
+            (
+                t("در حال دانلود به‌روزرسانی…", "Downloading the update…"),
+                versions,
+                body,
+                false,
+            )
         }
         Stage::Installing => {
             let body = body.child(meter(p, 100.0, p.accent)).child(note(
@@ -297,10 +392,21 @@ pub fn dialog(s: &State, p: &Pal, kit: &Kit, layer: &mut Vec<El>) {
         Stage::Failed(error) => {
             let mut actions = buttons();
             if u.release.as_ref().is_some_and(|r| r.asset.is_some()) {
-                actions = actions.child(button(p, "update-retry", t("تلاش دوباره", "Try again"), true).on_press(update_now));
+                actions = actions.child(
+                    button(p, "update-retry", t("تلاش دوباره", "Try again"), true)
+                        .on_press(update_now),
+                );
             }
             let actions = actions
-                .child(button(p, "update-page", t("باز کردن صفحه‌ی انتشار", "Open release page"), false).on_press(open_release_page))
+                .child(
+                    button(
+                        p,
+                        "update-page",
+                        t("باز کردن صفحه‌ی انتشار", "Open release page"),
+                        false,
+                    )
+                    .on_press(open_release_page),
+                )
                 .child(button(p, "update-close", t("بستن", "Close"), false).on_press(close));
             (
                 t("به‌روزرسانی انجام نشد", "The update didn't finish"),
@@ -322,7 +428,11 @@ pub fn dialog(s: &State, p: &Pal, kit: &Kit, layer: &mut Vec<El>) {
     if closable {
         // Closing with Esc or the cross counts as "remind me later" for a new
         // version, and just closes an error.
-        d = if matches!(u.stage, Stage::Available) { d.on_close(remind_later) } else { d.on_close(close) };
+        d = if matches!(u.stage, Stage::Available) {
+            d.on_close(remind_later)
+        } else {
+            d.on_close(close)
+        };
     }
     d.build(kit, layer);
 }
@@ -332,8 +442,19 @@ pub fn status_line(s: &State, p: &Pal) -> El {
     let (msg, color) = match &s.update.check {
         Check::Idle => (String::new(), p.muted),
         Check::Running => (t("در حال بررسی…", "Checking…").to_string(), p.muted),
-        Check::UpToDate => (tf!("نسخه‌ی شما ({}) به‌روز است.", "You're up to date ({}).", ltr(env!("CARGO_PKG_VERSION"))), p.ok),
+        Check::UpToDate => (
+            tf!(
+                "نسخه‌ی شما ({}) به‌روز است.",
+                "You're up to date ({}).",
+                ltr(env!("CARGO_PKG_VERSION"))
+            ),
+            p.ok,
+        ),
         Check::Error(e) => (e.clone(), p.crit),
     };
-    text(msg).font(BODY).color(color).wrap().dir(Direction::Auto)
+    text(msg)
+        .font(BODY)
+        .color(color)
+        .wrap()
+        .dir(Direction::Auto)
 }

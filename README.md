@@ -104,6 +104,16 @@
 
 ## Installation
 
+### Install on Debian or Ubuntu
+
+Download the `.deb` package from the Linux artifact in a successful [Build workflow run](https://github.com/Rayiumir/gologah/actions/workflows/build.yml), extract the downloaded artifact, and install it with:
+
+```bash
+sudo apt install ./gologah_*.deb
+```
+
+The package installs Gologah in the applications menu and resolves its declared runtime dependencies.
+
 ### Requirements
 
 - [Rust](https://rustup.rs), stable toolchain. The project uses edition 2024.

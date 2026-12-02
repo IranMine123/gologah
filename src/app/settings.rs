@@ -57,12 +57,19 @@ fn default_monitor_retention_days() -> u16 {
 
 impl Settings {
     pub fn overrides(&self) -> gologah::hw::Overrides {
-        gologah::hw::Overrides { cpu: self.cpu.clone(), gpu: self.gpu.clone() }
+        gologah::hw::Overrides {
+            cpu: self.cpu.clone(),
+            gpu: self.gpu.clone(),
+        }
     }
 }
 
 fn config_dir() -> Option<PathBuf> {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     if cfg!(windows) {
         env("APPDATA")
     } else if cfg!(target_os = "macos") {
@@ -91,7 +98,10 @@ pub fn save(s: &Settings) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = p.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?)?;
+    std::fs::write(
+        &tmp,
+        serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?,
+    )?;
     std::fs::rename(tmp, p)
 }
 
@@ -104,7 +114,10 @@ pub fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     } else {
         "xdg-open"
     };
-    std::process::Command::new(program).arg(path).spawn().map(drop)
+    std::process::Command::new(program)
+        .arg(path)
+        .spawn()
+        .map(drop)
 }
 
 // Tests

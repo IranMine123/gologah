@@ -61,7 +61,10 @@ pub fn search(term: &str) -> Result<Vec<SearchHit>> {
         .query("l", "english")
         .query("cc", "us")
         .call()
-        .context(crate::i18n::t("اتصال به استیم برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)", "Could not reach Steam (check your connection or proxy)"))?
+        .context(crate::i18n::t(
+            "اتصال به استیم برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)",
+            "Could not reach Steam (check your connection or proxy)",
+        ))?
         .body_mut()
         .read_json()
         .context("unexpected Steam search response")?;
@@ -75,7 +78,10 @@ pub fn details(appid: u32) -> Result<SteamGame> {
         .query("appids", appid.to_string())
         .query("l", "english")
         .call()
-        .context(crate::i18n::t("اتصال به استیم برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)", "Could not reach Steam (check your connection or proxy)"))?
+        .context(crate::i18n::t(
+            "اتصال به استیم برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)",
+            "Could not reach Steam (check your connection or proxy)",
+        ))?
         .body_mut()
         .read_json()
         .context("unexpected Steam details response")?;
@@ -86,7 +92,11 @@ pub fn details(appid: u32) -> Result<SteamGame> {
 pub fn from_appdetails(appid: u32, v: &serde_json::Value) -> Result<SteamGame> {
     let entry = &v[appid.to_string()];
     if entry["success"].as_bool() != Some(true) {
-        return Err(anyhow!(crate::tf!("استیم صفحه‌ای برای برنامه {} ندارد.", "Steam has no store page for app {}.", appid)));
+        return Err(anyhow!(crate::tf!(
+            "استیم صفحه‌ای برای برنامه {} ندارد.",
+            "Steam has no store page for app {}.",
+            appid
+        )));
     }
     let data = &entry["data"];
     let name = data["name"].as_str().unwrap_or("?").to_string();
@@ -95,19 +105,38 @@ pub fn from_appdetails(appid: u32, v: &serde_json::Value) -> Result<SteamGame> {
     let min_html = req["minimum"].as_str().unwrap_or("");
     let rec_html = req["recommended"].as_str().unwrap_or("");
     if min_html.trim().is_empty() && rec_html.trim().is_empty() {
-        return Err(anyhow!(crate::tf!("«{}» در استیم سیستم مورد نیاز PC ندارد.", "\"{}\" lists no PC requirements on Steam.", name)));
+        return Err(anyhow!(crate::tf!(
+            "«{}» در استیم سیستم مورد نیاز PC ندارد.",
+            "\"{}\" lists no PC requirements on Steam.",
+            name
+        )));
     }
-    let minimum = parse_level(if min_html.trim().is_empty() { rec_html } else { min_html });
-    let recommended = (!rec_html.trim().is_empty() && !min_html.trim().is_empty()).then(|| parse_level(rec_html));
+    let minimum = parse_level(if min_html.trim().is_empty() {
+        rec_html
+    } else {
+        min_html
+    });
+    let recommended =
+        (!rec_html.trim().is_empty() && !min_html.trim().is_empty()).then(|| parse_level(rec_html));
 
     let mut unmatched = Vec::new();
     let min_req = to_req(&minimum, &mut unmatched);
     let rec_req = recommended.as_ref().map(|r| to_req(r, &mut unmatched));
-    let storage = minimum.get(&["storage", "hard drive", "hard disk space", "disk space", "hdd"]).and_then(size_gb).unwrap_or(0.0);
+    let storage = minimum
+        .get(&[
+            "storage",
+            "hard drive",
+            "hard disk space",
+            "disk space",
+            "hdd",
+        ])
+        .and_then(size_gb)
+        .unwrap_or(0.0);
     let ssd = [&minimum].into_iter().chain(recommended.as_ref()).any(|l| {
         l.lines.iter().any(|(k, v)| {
             let k = k.to_lowercase();
-            (k.contains("storage") || k.contains("note") || k.contains("hard")) && v.to_lowercase().contains("ssd")
+            (k.contains("storage") || k.contains("note") || k.contains("hard"))
+                && v.to_lowercase().contains("ssd")
         })
     });
 
@@ -131,17 +160,23 @@ pub fn from_appdetails(appid: u32, v: &serde_json::Value) -> Result<SteamGame> {
 
 impl RawLevel {
     fn get(&self, keys: &[&str]) -> Option<&str> {
-        self.lines.iter().find(|(k, _)| {
-            let k = k.to_lowercase();
-            keys.iter().any(|x| k.starts_with(x))
-        })
-        .map(|(_, v)| v.as_str())
+        self.lines
+            .iter()
+            .find(|(k, _)| {
+                let k = k.to_lowercase();
+                keys.iter().any(|x| k.starts_with(x))
+            })
+            .map(|(_, v)| v.as_str())
     }
 }
 
 // Turn Steam's requirement HTML into labelled lines.
 pub fn parse_level(html: &str) -> RawLevel {
-    let mut s = html.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").replace("</li>", "\n");
+    let mut s = html
+        .replace("<br>", "\n")
+        .replace("<br/>", "\n")
+        .replace("<br />", "\n")
+        .replace("</li>", "\n");
     // Strip remaining tags.
     let mut out = String::with_capacity(s.len());
     let mut in_tag = false;
@@ -164,7 +199,9 @@ pub fn parse_level(html: &str) -> RawLevel {
 
     let mut lines = Vec::new();
     for line in s.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        let Some((k, v)) = line.split_once(':') else { continue };
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
         let (k, v) = (k.trim(), v.trim());
         // Skip the "Minimum:" / "Recommended:" headings and stray colons in values.
         if v.is_empty() || k.is_empty() || k.len() > 24 {
@@ -213,7 +250,10 @@ pub fn size_gb(s: &str) -> Option<f32> {
 
 // Smallest plausible VRAM size mentioned for the GPU alternatives.
 fn vram_in(s: &str) -> Option<f32> {
-    sizes(s).into_iter().filter(|v| (0.25..=48.0).contains(v)).reduce(f32::min)
+    sizes(s)
+        .into_iter()
+        .filter(|v| (0.25..=48.0).contains(v))
+        .reduce(f32::min)
 }
 
 fn sizes(s: &str) -> Vec<f32> {
@@ -227,8 +267,18 @@ fn sizes(s: &str) -> Vec<f32> {
             while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
                 i += 1;
             }
-            let num: f32 = chars[start..i].iter().collect::<String>().parse().unwrap_or(0.0);
-            let rest: String = chars[i..].iter().collect::<String>().trim_start().chars().take(2).collect();
+            let num: f32 = chars[start..i]
+                .iter()
+                .collect::<String>()
+                .parse()
+                .unwrap_or(0.0);
+            let rest: String = chars[i..]
+                .iter()
+                .collect::<String>()
+                .trim_start()
+                .chars()
+                .take(2)
+                .collect();
             match rest.as_str() {
                 "gb" => out.push(num),
                 "mb" => out.push(num / 1024.0),
@@ -295,7 +345,9 @@ mod tests {
 
     #[test]
     fn unknown_parts_are_reported_and_estimates_used() {
-        let l = parse_level("<li><strong>Processor:</strong> Intel Core i5-4590<br></li><li><strong>Graphics:</strong> 1 GB DirectX 11 card<br></li>");
+        let l = parse_level(
+            "<li><strong>Processor:</strong> Intel Core i5-4590<br></li><li><strong>Graphics:</strong> 1 GB DirectX 11 card<br></li>",
+        );
         let mut un = Vec::new();
         let r = to_req(&l, &mut un);
         assert_eq!(r.cpu.len(), 1); // estimated from the model number
