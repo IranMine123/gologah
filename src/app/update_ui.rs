@@ -184,7 +184,16 @@ fn install(s: &mut State, installer: &std::path::Path) {
         Ok(p) => p,
         Err(e) => return s.update.stage = Stage::Failed(format!("{e:#}")),
     };
+    // Portable build: swap the exe now, while a failure can still be shown.
+    if let Some(new) = &plan.replace_with
+        && let Err(e) = update::replace_exe(new, &plan.relaunch)
+    {
+        return s.update.stage = Stage::Failed(format!("{e:#}"));
+    }
     if let Err(e) = update::spawn_helper(&plan, std::process::id()) {
+        if plan.replace_with.is_some() {
+            let _ = update::restore_exe(&plan.relaunch); // keep the app that is running
+        }
         return s.update.stage = Stage::Failed(e.to_string());
     }
     crate::stop_monitor_recording(s); // close the open session cleanly

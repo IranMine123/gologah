@@ -4,8 +4,9 @@
 //
 // Everything here is UI-free. The desktop app drives it from `src/app/update_ui.rs`.
 //
-// Which file counts as "the installer" (by extension, for the running OS):
-// - Windows: `.msi` (preferred) or `.exe`
+// What the downloaded release file is (by extension, for the running OS):
+// - Windows: `.msi` installer (preferred), or `.exe` — the portable app binary,
+//            which replaces the running exe (see `replace_exe`)
 // - Linux:   `.deb`
 //
 // Downloads must come from this repository's release page over HTTPS. When
@@ -21,11 +22,6 @@ use std::time::{Duration, Instant};
 
 pub const REPO: &str = "Rayiumir/gologah";
 pub const RELEASES_URL: &str = "https://github.com/Rayiumir/gologah/releases";
-
-// Switches for a `.exe` installer. Empty shows the installer's own wizard.
-// Use `&["/S"]` for NSIS or `&["/VERYSILENT", "/NORESTART"]` for Inno Setup
-// to install without any window. (`.msi` files always install passively.)
-pub const WINDOWS_EXE_ARGS: &[&str] = &[];
 
 const SCRATCH_DIR: &str = "gologah-update";
 
@@ -241,10 +237,17 @@ pub fn scratch_dir() -> PathBuf {
     std::env::temp_dir().join(SCRATCH_DIR)
 }
 
-// Remove installers left by an earlier update. Called at start-up, when the
-// helper from that update has long finished.
+// Remove what an earlier update left behind: the downloaded installer and,
+// after a portable Windows update, the replaced exe. Called at start-up, when
+// the helper from that update has long finished.
 pub fn clean_scratch() {
     let _ = std::fs::remove_dir_all(scratch_dir());
+    // Only Windows updates leave one; elsewhere `<exe>.old` may be the user's own file.
+    if cfg!(windows)
+        && let Ok(exe) = current_exe()
+    {
+        let _ = std::fs::remove_file(old_exe(&exe));
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -359,10 +362,14 @@ fn verify(asset: &Asset, size: u64, sha256: &str) -> Result<()> {
 // What to run once the app has exited, and what to start afterwards.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
+    // Installer command; empty when there is nothing to run.
     pub install: Vec<String>,
     // Windows only: the installer needs administrator rights (`.msi`).
     pub elevate: bool,
     pub relaunch: PathBuf,
+    // Windows portable build: the downloaded exe to put in place of
+    // `relaunch` (with `replace_exe`) before the helper starts it.
+    pub replace_with: Option<PathBuf>,
 }
 
 #[cfg(unix)]
@@ -373,6 +380,10 @@ fn on_path(program: &str) -> bool {
 
 // The command that installs `installer` on this system.
 pub fn plan_for(installer: &Path, exe: &Path) -> Result<Plan> {
+    plan_for_os(std::env::consts::OS, installer, exe)
+}
+
+fn plan_for_os(os: &str, installer: &Path, exe: &Path) -> Result<Plan> {
     let file = installer.to_string_lossy().into_owned();
     let ext = installer
         .extension()
@@ -380,23 +391,23 @@ pub fn plan_for(installer: &Path, exe: &Path) -> Result<Plan> {
         .unwrap_or("")
         .to_ascii_lowercase();
     let relaunch = exe.to_path_buf();
-    match (std::env::consts::OS, ext.as_str()) {
+    match (os, ext.as_str()) {
         ("windows", "msi") => Ok(Plan {
             install: ["msiexec", "/i", &file, "/passive", "/norestart"]
                 .map(String::from)
                 .to_vec(),
             elevate: true,
             relaunch,
+            replace_with: None,
         }),
-        ("windows", "exe") => {
-            let mut install = vec![file];
-            install.extend(WINDOWS_EXE_ARGS.iter().map(|a| a.to_string()));
-            Ok(Plan {
-                install,
-                elevate: false,
-                relaunch,
-            })
-        }
+        // Releases ship the bare app binary, not an installer: swap it in for
+        // the running exe; the helper then only starts it again.
+        ("windows", "exe") => Ok(Plan {
+            install: Vec::new(),
+            elevate: false,
+            relaunch,
+            replace_with: Some(installer.to_path_buf()),
+        }),
         #[cfg(unix)]
         ("linux", "deb") => {
             if !on_path("pkexec") {
@@ -419,6 +430,7 @@ pub fn plan_for(installer: &Path, exe: &Path) -> Result<Plan> {
                 install: install.map(String::from).to_vec(),
                 elevate: false,
                 relaunch,
+                replace_with: None,
             })
         }
         _ => bail!(crate::i18n::t(
@@ -434,6 +446,39 @@ pub fn current_exe() -> Result<PathBuf> {
     let exe = std::env::current_exe()?;
     let s = exe.to_string_lossy();
     Ok(PathBuf::from(s.strip_suffix(" (deleted)").unwrap_or(&s)))
+}
+
+// Where the replaced exe is kept until the next start: `gologah.exe.old`.
+pub fn old_exe(exe: &Path) -> PathBuf {
+    let mut name = exe.as_os_str().to_owned();
+    name.push(".old");
+    PathBuf::from(name)
+}
+
+// Put `new` in place of the running app binary `exe`. Windows lets a running
+// exe be renamed but not overwritten, so the old one is moved aside first
+// (removed at the next start by `clean_scratch`) and put back if the copy fails.
+// Copy, not rename: the download may be on another drive.
+pub fn replace_exe(new: &Path, exe: &Path) -> Result<()> {
+    let old = old_exe(exe);
+    let _ = std::fs::remove_file(&old); // left by an update whose cleanup never ran
+    std::fs::rename(exe, &old).context(crate::i18n::t(
+        "فایل برنامه جایگزین نشد (پوشه‌ی برنامه قابل نوشتن نیست)؛ نسخه‌ی جدید را دستی نصب کنید",
+        "Couldn't replace the app file (its folder isn't writable); install the new version by hand",
+    ))?;
+    if let Err(e) = std::fs::copy(new, exe) {
+        let _ = std::fs::rename(&old, exe); // keep a working app
+        return Err(anyhow!(e)).context(crate::i18n::t(
+            "کپی نسخه‌ی جدید ناموفق بود؛ نسخه‌ی فعلی دست‌نخورده ماند",
+            "Copying the new version failed; the current version was left as it was",
+        ));
+    }
+    Ok(())
+}
+
+// Undo `replace_exe`: put the old exe back (used when the helper can't start).
+pub fn restore_exe(exe: &Path) -> std::io::Result<()> {
+    std::fs::rename(old_exe(exe), exe)
 }
 
 // Start a detached helper that waits for process `pid` to exit, runs the
@@ -459,26 +504,37 @@ exec "$relaunch""#;
         .map(drop)
 }
 
+// The PowerShell the Windows helper runs: wait for `pid` to exit, run the
+// installer (if there is one) and wait for it, then start the app again.
+#[cfg(any(windows, test))]
+fn windows_script(plan: &Plan, pid: u32) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let mut script = format!("Wait-Process -Id {pid} -ErrorAction SilentlyContinue; ");
+    if let Some((program, args)) = plan.install.split_first() {
+        script += &format!("Start-Process -FilePath {} -Wait", q(program));
+        if !args.is_empty() {
+            let list: Vec<String> = args.iter().map(|a| q(a)).collect();
+            script += &format!(" -ArgumentList {}", list.join(","));
+        }
+        if plan.elevate {
+            script += " -Verb RunAs";
+        }
+        script += "; ";
+    }
+    script
+        + &format!(
+            "Start-Process -FilePath {}",
+            q(&plan.relaunch.to_string_lossy())
+        )
+}
+
 #[cfg(windows)]
 pub fn spawn_helper(plan: &Plan, pid: u32) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
-    let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
-    let (program, args) = plan.install.split_first().expect("install command");
-    let mut start = format!("Start-Process -FilePath {} -Wait", q(program));
-    if !args.is_empty() {
-        let list: Vec<String> = args.iter().map(|a| q(a)).collect();
-        start += &format!(" -ArgumentList {}", list.join(","));
-    }
-    if plan.elevate {
-        start += " -Verb RunAs";
-    }
-    let script = format!(
-        "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; {start}; Start-Process -FilePath {}",
-        q(&plan.relaunch.to_string_lossy())
-    );
+    let script = windows_script(plan, pid);
     Command::new("powershell")
         .args([
             "-NoProfile",
@@ -785,6 +841,7 @@ mod tests {
             install: vec![installer.to_string_lossy().into(), "pkg.deb".into()],
             elevate: false,
             relaunch: app,
+            replace_with: None,
         };
         let began = Instant::now();
         spawn_helper(&plan, running.id()).unwrap();
@@ -822,6 +879,7 @@ mod tests {
             install: vec!["false".into()],
             elevate: false,
             relaunch: app,
+            replace_with: None,
         };
         spawn_helper(&plan, 0x7fff_fff0).unwrap(); // no such process: starts at once
         for _ in 0..50 {
@@ -850,5 +908,89 @@ mod tests {
             Err(e) => assert!(e.to_string().contains("pkexec"), "{e}"), // polkit not installed here
         }
         assert!(plan_for(Path::new("/tmp/x.rpm"), Path::new("/usr/bin/gologah")).is_err());
+    }
+
+    #[test]
+    fn a_windows_exe_replaces_the_app_instead_of_running_it() {
+        let exe = Path::new(r"C:\Apps\gologah.exe");
+        let new = Path::new(r"C:\Temp\gologah-update\gologah-1.2.0-1-windows-x86_64.exe");
+        let plan = plan_for_os("windows", new, exe).unwrap();
+        assert!(
+            plan.install.is_empty(),
+            "a portable exe must not be run as an installer"
+        );
+        assert_eq!(plan.replace_with.as_deref(), Some(new));
+        assert_eq!(plan.relaunch, exe);
+        assert!(!plan.elevate);
+
+        let msi = plan_for_os("windows", Path::new(r"C:\Temp\gologah.msi"), exe).unwrap();
+        assert_eq!(msi.install[0], "msiexec");
+        assert!(msi.elevate && msi.replace_with.is_none());
+    }
+
+    #[test]
+    fn replacing_the_app_keeps_the_old_one_aside() {
+        let dir = temp("replace");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (exe, new) = (dir.join("gologah.exe"), dir.join("download.exe"));
+        std::fs::write(&exe, "old").unwrap();
+        std::fs::write(&new, "new").unwrap();
+        std::fs::write(old_exe(&exe), "stale").unwrap(); // from an earlier update
+        replace_exe(&new, &exe).unwrap();
+        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(old_exe(&exe)).unwrap(), "old");
+        assert_eq!(old_exe(&exe), dir.join("gologah.exe.old"));
+        restore_exe(&exe).unwrap();
+        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "old");
+        assert!(!old_exe(&exe).exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_failed_replace_puts_the_old_app_back() {
+        let dir = temp("replace-fail");
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("gologah.exe");
+        std::fs::write(&exe, "old").unwrap();
+        assert!(replace_exe(&dir.join("missing.exe"), &exe).is_err());
+        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "old");
+        assert!(!old_exe(&exe).exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn windows_script_runs_the_msi_elevated_then_restarts() {
+        let plan = Plan {
+            install: [
+                "msiexec",
+                "/i",
+                r"C:\Temp\gologah.msi",
+                "/passive",
+                "/norestart",
+            ]
+            .map(String::from)
+            .to_vec(),
+            elevate: true,
+            relaunch: PathBuf::from(r"C:\Apps\gologah.exe"),
+            replace_with: None,
+        };
+        assert_eq!(
+            windows_script(&plan, 42),
+            r"Wait-Process -Id 42 -ErrorAction SilentlyContinue; Start-Process -FilePath 'msiexec' -Wait -ArgumentList '/i','C:\Temp\gologah.msi','/passive','/norestart' -Verb RunAs; Start-Process -FilePath 'C:\Apps\gologah.exe'"
+        );
+    }
+
+    #[test]
+    fn windows_script_without_an_installer_only_waits_and_restarts() {
+        let plan = Plan {
+            install: Vec::new(),
+            elevate: false,
+            relaunch: PathBuf::from(r"C:\Users\O'Brien\gologah.exe"),
+            replace_with: Some(PathBuf::from(r"C:\Temp\new.exe")),
+        };
+        assert_eq!(
+            windows_script(&plan, 7),
+            r"Wait-Process -Id 7 -ErrorAction SilentlyContinue; Start-Process -FilePath 'C:\Users\O''Brien\gologah.exe'"
+        );
     }
 }
