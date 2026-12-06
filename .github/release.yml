@@ -6,25 +6,25 @@ changelog:
       - github-actions[bot]
 
   categories:
-    - title: 🚀 Features
+    - title: Features
       labels:
         - feature
         - enhancement
 
-    - title: 🐛 Bug Fixes
+    - title: Bug Fixes
       labels:
         - bug
         - fix
 
-    - title: ⚡ Performance
+    - title: Performance
       labels:
         - performance
 
-    - title: 🧰 Maintenance
+    - title: Maintenance
       labels:
         - chore
         - dependencies
 
-    - title: 📦 Other Changes
+    - title: Other Changes
       labels:
         - "*"
